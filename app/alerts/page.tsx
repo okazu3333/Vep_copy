@@ -602,7 +602,119 @@ function AlertDetailModal({
               </CardContent>
             </Card>
 
-            {/* 顧客情報セクションを削除 */}
+            {/* スコアリング結果 */}
+            {alert?.detection_score && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">AI検知結果</CardTitle>
+                  <CardDescription>
+                    日本語NLP分析による検知パターンとスコア
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-medium">検知スコア</span>
+                        <div className="flex items-center gap-2">
+                          <Progress value={alert.detection_score * 100} className="w-20" />
+                          <Badge variant="secondary">
+                            {(alert.detection_score * 100).toFixed(1)}%
+                          </Badge>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-medium">検知パターン</span>
+                        <Badge variant="outline" className="capitalize">
+                          {alert.detected_pattern || '不明'}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-medium">リスクスコア</span>
+                        <Badge 
+                          variant={alert.risk_score > 0.7 ? "destructive" : alert.risk_score > 0.4 ? "secondary" : "outline"}
+                        >
+                          {(alert.risk_score * 100).toFixed(1)}%
+                        </Badge>
+                      </div>
+                    </div>
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-medium">緊急度</span>
+                        <Badge 
+                          variant={
+                            alert.urgency_level === 'critical' ? "destructive" :
+                            alert.urgency_level === 'high' ? "secondary" :
+                            alert.urgency_level === 'medium' ? "default" : "outline"
+                          }
+                        >
+                          {alert.urgency_level === 'critical' ? '緊急' :
+                           alert.urgency_level === 'high' ? '高' :
+                           alert.urgency_level === 'medium' ? '中' : '低'}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-medium">ビジネス影響</span>
+                        <Badge 
+                          variant={
+                            alert.business_impact === 'high' ? "destructive" :
+                            alert.business_impact === 'medium' ? "secondary" : "outline"
+                          }
+                        >
+                          {alert.business_impact === 'high' ? '高' :
+                           alert.business_impact === 'medium' ? '中' : '低'}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-medium">感情スコア</span>
+                        <Badge 
+                          variant={
+                            alert.nlp_sentiment_score > 0.3 ? "default" :
+                            alert.nlp_sentiment_score < -0.3 ? "destructive" : "outline"
+                          }
+                        >
+                          {alert.nlp_sentiment_score > 0.3 ? 'ポジティブ' :
+                           alert.nlp_sentiment_score < -0.3 ? 'ネガティブ' : '中立'}
+                        </Badge>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  {/* 検知キーワード */}
+                  {alert?.matched_keywords && alert.matched_keywords.length > 0 && (
+                    <div className="mt-4 pt-4 border-t">
+                      <div className="space-y-2">
+                        <span className="text-sm font-medium">検知キーワード</span>
+                        <div className="flex flex-wrap gap-2">
+                          {alert.matched_keywords.map((keyword: string, index: number) => (
+                            <Badge key={index} variant="outline" className="text-xs">
+                              {keyword}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* 推奨アクション */}
+                  {alert?.recommended_actions && alert.recommended_actions.length > 0 && (
+                    <div className="mt-4 pt-4 border-t">
+                      <div className="space-y-2">
+                        <span className="text-sm font-medium">推奨アクション</span>
+                        <div className="space-y-2">
+                          {alert.recommended_actions.map((action: string, index: number) => (
+                            <div key={index} className="flex items-start gap-2 text-sm">
+                              <div className="w-2 h-2 bg-blue-500 rounded-full mt-2 flex-shrink-0"></div>
+                              <span className="text-muted-foreground">{action}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
 
             {/* スレッド情報 */}
             {alert?.message_count > 1 && (
@@ -1076,6 +1188,15 @@ export default function AlertsPage() {
     status: ''
   })
 
+  // セグメント選択状態
+  const [selectedSegment, setSelectedSegment] = useState<string>('all')
+
+  // セグメント選択時のハンドラー
+  const handleSegmentSelect = (segment: string) => {
+    setSelectedSegment(segment)
+    setCurrentPage(1) // ページネーションをリセット
+  }
+
   // APIエンドポイントをスレッド構造用に変更
   const apiEndpoint = '/api/alerts-threaded'
 
@@ -1130,6 +1251,17 @@ export default function AlertsPage() {
       return dateString
     }
   }
+
+  // セグメント別フィルタリング関数
+  const filterAlertsBySegment = useCallback((alerts: any[], segment: string) => {
+    if (segment === 'all') {
+      return alerts // 全てのアラートを表示
+    } else {
+      return alerts.filter(alert => alert.detected_pattern === segment) // 特定セグメント
+    }
+  }, [])
+
+  const filteredAlerts = useMemo(() => filterAlertsBySegment(alerts, selectedSegment), [alerts, selectedSegment, filterAlertsBySegment])
 
   // データ取得処理
   const fetchAlerts = useCallback(async (page = 1, resetPage = false) => {
@@ -1470,16 +1602,60 @@ export default function AlertsPage() {
                   <CardDescription>営業トラブルを検出するためのパターン分類</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3 overflow-y-auto max-h-[1078px]">
+                  {/* 全てのアラート */}
+                  <div 
+                    className={`p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md ${
+                      selectedSegment === 'all'
+                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                        : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 bg-gray-50 dark:bg-gray-900/20'
+                    }`}
+                    onClick={() => handleSegmentSelect('all')}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="p-2 rounded-lg bg-gray-100 text-gray-800 dark:bg-gray-900/20 dark:text-gray-200 flex-shrink-0">
+                        <Target className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <h3 className="font-medium text-sm truncate">全てのアラート</h3>
+                          <Badge variant="default" className="text-xs flex-shrink-0 ml-2">
+                            {pagination.total}件
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mb-2">検知対象・非対象を含む全アラート</p>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className="text-xs">
+                            全体
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+
+
                   {/* クレーム・苦情系 */}
-                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-red-200 dark:border-red-800 hover:border-red-300">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-200">
+                  <div 
+                    className={`p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md ${
+                      selectedSegment === 'クレーム・苦情系'
+                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                        : 'border-red-200 dark:border-red-800 hover:border-red-300'
+                    }`}
+                    onClick={() => handleSegmentSelect('クレーム・苦情系')}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="p-2 rounded-lg bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-200 flex-shrink-0">
                         <AlertTriangle className="w-5 h-5" />
                       </div>
-                      <div className="flex-1">
-                        <h3 className="font-medium text-sm">クレーム・苦情系</h3>
-                        <p className="text-xs text-muted-foreground mt-1">顧客からの強い不満や苦情の検出</p>
-                        <div className="flex items-center gap-2 mt-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <h3 className="font-medium text-sm truncate">クレーム・苦情系</h3>
+                          <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
+                            {alerts.filter(alert => alert.detected_pattern === 'クレーム・苦情系').length}件
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mb-2">顧客からの強い不満や苦情の検出</p>
+                        <div className="flex items-center gap-2">
                           <Badge variant="destructive" className="text-xs">
                             高リスク
                           </Badge>
@@ -1489,15 +1665,27 @@ export default function AlertsPage() {
                   </div>
 
                   {/* 催促・未対応の不満 */}
-                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-orange-200 dark:border-orange-800 hover:border-orange-300">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-orange-100 text-orange-800 dark:bg-orange-900/20 dark:text-orange-200">
+                  <div 
+                    className={`p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md ${
+                      selectedSegment === '催促・未対応の不満'
+                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                        : 'border-orange-200 dark:border-orange-800 hover:border-orange-300'
+                    }`}
+                    onClick={() => handleSegmentSelect('催促・未対応の不満')}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="p-2 rounded-lg bg-orange-100 text-orange-800 dark:bg-orange-900/20 dark:text-orange-200 flex-shrink-0">
                         <Clock className="w-5 h-5" />
                       </div>
-                      <div className="flex-1">
-                        <h3 className="font-medium text-sm">催促・未対応の不満</h3>
-                        <p className="text-xs text-muted-foreground mt-1">対応の遅れや催促への不満の検出</p>
-                        <div className="flex items-center gap-2 mt-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <h3 className="font-medium text-sm truncate">催促・未対応の不満</h3>
+                          <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
+                            {alerts.filter(alert => alert.detected_pattern === '催促・未対応の不満').length}件
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mb-2">対応の遅れや催促への不満の検出</p>
+                        <div className="flex items-center gap-2">
                           <Badge variant="secondary" className="text-xs">
                             中リスク
                           </Badge>
@@ -1507,15 +1695,27 @@ export default function AlertsPage() {
                   </div>
 
                   {/* 不安・消極的傾向 */}
-                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-yellow-200 dark:border-yellow-800 hover:border-yellow-300">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-200">
+                  <div 
+                    className={`p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md ${
+                      selectedSegment === '不安・消極的傾向'
+                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                        : 'border-yellow-200 dark:border-yellow-800 hover:border-yellow-300'
+                    }`}
+                    onClick={() => handleSegmentSelect('不安・消極的傾向')}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="p-2 rounded-lg bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-200 flex-shrink-0">
                         <AlertCircle className="w-5 h-5" />
                       </div>
-                      <div className="flex-1">
-                        <h3 className="font-medium text-sm">不安・消極的傾向</h3>
-                        <p className="text-xs text-muted-foreground mt-1">顧客の不安感や消極的な態度の検出</p>
-                        <div className="flex items-center gap-2 mt-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <h3 className="font-medium text-sm truncate">不安・消極的傾向</h3>
+                          <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
+                            {alerts.filter(alert => alert.detected_pattern === '不安・消極的傾向').length}件
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mb-2">顧客の不安感や消極的な態度の検出</p>
+                        <div className="flex items-center gap-2">
                           <Badge variant="outline" className="text-xs">
                             低リスク
                           </Badge>
@@ -1525,15 +1725,27 @@ export default function AlertsPage() {
                   </div>
 
                   {/* 積極的関与 */}
-                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-green-200 dark:border-green-800 hover:border-green-300">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-200">
+                  <div 
+                    className={`p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md ${
+                      selectedSegment === '積極的関与'
+                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                        : 'border-green-200 dark:border-green-800 hover:border-green-300'
+                    }`}
+                    onClick={() => handleSegmentSelect('積極的関与')}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="p-2 rounded-lg bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-200 flex-shrink-0">
                         <Target className="w-5 h-5" />
                       </div>
-                      <div className="flex-1">
-                        <h3 className="font-medium text-sm">積極的関与</h3>
-                        <p className="text-xs text-muted-foreground mt-1">顧客の積極的な関与や興味の検出</p>
-                        <div className="flex items-center gap-2 mt-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <h3 className="font-medium text-sm truncate">積極的関与</h3>
+                          <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
+                            {alerts.filter(alert => alert.detected_pattern === '積極的関与').length}件
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mb-2">顧客の積極的な関与や興味の検出</p>
+                        <div className="flex items-center gap-2">
                           <Badge variant="default" className="text-xs">
                             機会
                           </Badge>
@@ -1543,16 +1755,28 @@ export default function AlertsPage() {
                   </div>
 
                   {/* トーン急変（ネガへ） */}
-                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-purple-200 dark:border-purple-800 hover:border-purple-300">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-purple-100 text-purple-800 dark:bg-purple-900/20 dark:text-purple-200">
+                  <div 
+                    className={`p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md ${
+                      selectedSegment === 'トーン急変（ネガへ）'
+                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                        : 'border-purple-200 dark:border-purple-800 hover:border-purple-300'
+                    }`}
+                    onClick={() => handleSegmentSelect('トーン急変（ネガへ）')}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="p-2 rounded-lg bg-purple-100 text-purple-800 dark:bg-purple-900/20 dark:text-purple-200 flex-shrink-0">
                         <AlertTriangle className="w-5 h-5" />
                       </div>
-                      <div className="flex-1">
-                        <h3 className="font-medium text-sm">トーン急変（ネガへ）</h3>
-                        <p className="text-xs text-muted-foreground mt-1">会話のトーンが急激にネガティブに変化</p>
-                        <div className="flex items-center gap-2 mt-2">
-                          <Badge variant="destructive" className="text-xs">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <h3 className="font-medium text-sm truncate">トーン急変（ネガへ）</h3>
+                          <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
+                            {alerts.filter(alert => alert.detected_pattern === 'トーン急変（ネガへ）').length}件
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mb-2">会話のトーンが急激にネガティブに変化</p>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="secondary" className="text-xs">
                             緊急
                           </Badge>
                         </div>
@@ -1561,16 +1785,28 @@ export default function AlertsPage() {
                   </div>
 
                   {/* キャンセル・取引終了系 */}
-                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-red-300 dark:border-red-800 hover:border-red-400">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-200">
+                  <div 
+                    className={`p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md ${
+                      selectedSegment === 'キャンセル・取引終了系'
+                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                        : 'border-red-300 dark:border-red-800 hover:border-red-400'
+                    }`}
+                    onClick={() => handleSegmentSelect('キャンセル・取引終了系')}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="p-2 rounded-lg bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-200 flex-shrink-0">
                         <AlertTriangle className="w-5 h-5" />
                       </div>
-                      <div className="flex-1">
-                        <h3 className="font-medium text-sm">キャンセル・取引終了系</h3>
-                        <p className="text-xs text-muted-foreground mt-1">取引のキャンセルや終了の意向の検出</p>
-                        <div className="flex items-center gap-2 mt-2">
-                          <Badge variant="destructive" className="text-xs">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <h3 className="font-medium text-sm truncate">キャンセル・取引終了系</h3>
+                          <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
+                            {alerts.filter(alert => alert.detected_pattern === 'キャンセル・取引終了系').length}件
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mb-2">取引のキャンセルや終了の意向の検出</p>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="secondary" className="text-xs">
                             最高リスク
                           </Badge>
                         </div>
@@ -1579,16 +1815,28 @@ export default function AlertsPage() {
                   </div>
 
                   {/* アップセルチャンス */}
-                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-blue-200 dark:border-blue-800 hover:border-blue-300">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-200">
+                  <div 
+                    className={`p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md ${
+                      selectedSegment === 'アップセルチャンス'
+                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                        : 'border-blue-200 dark:border-blue-800 hover:border-blue-300'
+                    }`}
+                    onClick={() => handleSegmentSelect('アップセルチャンス')}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="p-2 rounded-lg bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-200 flex-shrink-0">
                         <Target className="w-5 h-5" />
                       </div>
-                      <div className="flex-1">
-                        <h3 className="font-medium text-sm">アップセルチャンス</h3>
-                        <p className="text-xs text-muted-foreground mt-1">追加サービスやアップグレードの機会</p>
-                        <div className="flex items-center gap-2 mt-2">
-                          <Badge variant="default" className="text-xs">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <h3 className="font-medium text-sm truncate">アップセルチャンス</h3>
+                          <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
+                            {alerts.filter(alert => alert.detected_pattern === 'アップセルチャンス').length}件
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mb-2">追加サービスやアップグレードの機会</p>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="secondary" className="text-xs">
                             営業機会
                           </Badge>
                         </div>
@@ -1597,15 +1845,27 @@ export default function AlertsPage() {
                   </div>
 
                   {/* 冷たい拒絶・塩対応 */}
-                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-gray-300 dark:border-gray-700 hover:border-gray-400">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-gray-100 text-gray-800 dark:bg-gray-900/20 dark:text-gray-200">
+                  <div 
+                    className={`p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md ${
+                      selectedSegment === '冷たい拒絶・塩対応'
+                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                        : 'border-gray-300 dark:border-gray-700 hover:border-gray-400'
+                    }`}
+                    onClick={() => handleSegmentSelect('冷たい拒絶・塩対応')}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="p-2 rounded-lg bg-gray-100 text-gray-800 dark:bg-gray-900/20 dark:text-gray-200 flex-shrink-0">
                         <XCircle className="w-5 h-5" />
                       </div>
-                      <div className="flex-1">
-                        <h3 className="font-medium text-sm">冷たい拒絶・塩対応</h3>
-                        <p className="text-xs text-muted-foreground mt-1">顧客からの冷たい拒絶や塩対応の検出</p>
-                        <div className="flex items-center gap-2 mt-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <h3 className="font-medium text-sm truncate">冷たい拒絶・塩対応</h3>
+                          <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
+                            {alerts.filter(alert => alert.detected_pattern === '冷たい拒絶・塩対応').length}件
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mb-2">顧客からの冷たい拒絶や塩対応の検出</p>
+                        <div className="flex items-center gap-2">
                           <Badge variant="secondary" className="text-xs">
                             要注意
                           </Badge>
@@ -1615,17 +1875,89 @@ export default function AlertsPage() {
                   </div>
 
                   {/* 社内向け危機通報 */}
-                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-indigo-200 dark:border-indigo-800 hover:border-indigo-300">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-indigo-100 text-indigo-800 dark:bg-indigo-900/20 dark:text-indigo-200">
+                  <div 
+                    className={`p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md ${
+                      selectedSegment === '社内向け危機通報'
+                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                        : 'border-indigo-200 dark:border-indigo-800 hover:border-indigo-300'
+                    }`}
+                    onClick={() => handleSegmentSelect('社内向け危機通報')}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="p-2 rounded-lg bg-indigo-100 text-indigo-800 dark:bg-indigo-900/20 dark:text-indigo-200 flex-shrink-0">
                         <AlertTriangle className="w-5 h-5" />
                       </div>
-                      <div className="flex-1">
-                        <h3 className="font-medium text-sm">社内向け危機通報</h3>
-                        <p className="text-xs text-muted-foreground mt-1">社内での危機的な状況の通報</p>
-                        <div className="flex items-center gap-2 mt-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <h3 className="font-medium text-sm truncate">社内向け危機通報</h3>
+                          <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
+                            {alerts.filter(alert => alert.detected_pattern === '社内向け危機通報').length}件
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mb-2">社内での危機的な状況の通報</p>
+                        <div className="flex items-center gap-2">
                           <Badge variant="destructive" className="text-xs">
                             内部危機
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 未返信重要問い合わせ */}
+                  <div 
+                    className={`p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md ${
+                      selectedSegment === '未返信重要問い合わせ'
+                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                        : 'border-amber-200 dark:border-amber-800 hover:border-amber-300'
+                    }`}
+                    onClick={() => handleSegmentSelect('未返信重要問い合わせ')}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="p-2 rounded-lg bg-amber-100 text-amber-800 dark:bg-amber-900/20 dark:text-amber-200 flex-shrink-0">
+                        <AlertCircle className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <h3 className="font-medium text-sm truncate">未返信重要問い合わせ</h3>
+                          <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
+                            {alerts.filter(alert => alert.detected_pattern === '未返信重要問い合わせ').length}件
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mb-2">顧客からの重要な問い合わせで未返信のもの</p>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="secondary" className="text-xs">
+                            高リスク
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 緊急業務依頼 */}
+                  <div 
+                    className={`p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md ${
+                      selectedSegment === '緊急業務依頼'
+                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+                        : 'border-red-400 dark:border-red-800 hover:border-red-500'
+                    }`}
+                    onClick={() => handleSegmentSelect('緊急業務依頼')}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="p-2 rounded-lg bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-200 flex-shrink-0">
+                        <AlertTriangle className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <h3 className="font-medium text-sm truncate">緊急業務依頼</h3>
+                          <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
+                            {alerts.filter(alert => alert.detected_pattern === '緊急業務依頼').length}件
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mb-2">緊急度の高い業務依頼や対応要求</p>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="destructive" className="text-xs">
+                            緊急
                           </Badge>
                         </div>
                       </div>
@@ -1641,9 +1973,19 @@ export default function AlertsPage() {
                 <CardHeader className="pb-3">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                     <div>
-                      <CardTitle className="text-base">アラート一覧</CardTitle>
+                      <CardTitle className="text-base">
+                        アラート一覧
+                                                 {selectedSegment !== 'all' && (
+                           <span className="text-sm font-normal text-muted-foreground ml-2">
+                             ({filteredAlerts.length}件)
+                           </span>
+                         )}
+                      </CardTitle>
                       <CardDescription className="text-xs">
-                        既存のアラートデータ
+                        {selectedSegment === 'all' 
+                          ? '全てのアラートデータ'
+                          : `${selectedSegment}に該当するアラート`
+                        }
                       </CardDescription>
                     </div>
                     <div className="flex items-center gap-2">
@@ -1741,7 +2083,7 @@ export default function AlertsPage() {
             {!loading && (
               <>
                 <div className="space-y-2">
-                  {alerts.map((alert: any, index: number) => (
+                  {filteredAlerts.map((alert: any, index: number) => (
                     <div
                       key={`${alert.thread_id || alert.id || index}`}
                       className={`p-3 border rounded-lg hover:shadow-md transition-all cursor-pointer bg-card hover:bg-accent/50 border-l-4 ${
@@ -1812,27 +2154,74 @@ export default function AlertsPage() {
                           </div>
                         </div>
                       </div>
+
+                      {/* AI検知結果表示 */}
+                      {alert.detection_score && (
+                        <div className="mt-2 pt-2 border-t border-border/50">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <Badge 
+                                variant="outline" 
+                                className="text-xs bg-blue-50 text-blue-700 border-blue-200"
+                              >
+                                AI検知: {alert.detected_pattern}
+                              </Badge>
+                              <div className="text-xs text-muted-foreground">
+                                スコア: {(alert.detection_score * 100).toFixed(0)}%
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Badge 
+                                variant={alert.urgency_level === 'critical' ? "destructive" : 
+                                        alert.urgency_level === 'high' ? "secondary" : 
+                                        alert.urgency_level === 'medium' ? "default" : "outline"}
+                                className="text-xs"
+                              >
+                                {alert.urgency_level === 'critical' ? '緊急' :
+                                 alert.urgency_level === 'high' ? '高' :
+                                 alert.urgency_level === 'medium' ? '中' : '低'}
+                              </Badge>
+                              <Badge 
+                                variant={alert.risk_score > 70 ? "destructive" : 
+                                        alert.risk_score > 40 ? "secondary" : "outline"}
+                                className="text-xs"
+                              >
+                                リスク: {alert.risk_score}
+                              </Badge>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
 
                 {/* ページネーション */}
-                {pagination.totalPages > 1 && (
+                {(selectedSegment === 'all' ? pagination.totalPages > 1 : filteredAlerts.length > pagination.limit) && (
                   <div className="flex flex-col sm:flex-row items-center justify-between mt-6 pt-4 border-t gap-4">
                     <div className="text-sm text-muted-foreground">
-                      {pagination.total.toLocaleString()}件中 {paginationInfo.start.toLocaleString()}〜
-                      {paginationInfo.end.toLocaleString()}件を表示
+                      {selectedSegment === 'all' ? (
+                        <>
+                          {pagination.total.toLocaleString()}件中 {paginationInfo.start.toLocaleString()}〜
+                          {paginationInfo.end.toLocaleString()}件を表示
+                        </>
+                      ) : (
+                        <>
+                          {filteredAlerts.length.toLocaleString()}件中 {Math.min((currentPage - 1) * pagination.limit + 1, filteredAlerts.length).toLocaleString()}〜
+                          {Math.min(currentPage * pagination.limit, filteredAlerts.length).toLocaleString()}件を表示
+                        </>
+                      )}
                     </div>
                     
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {/* 最初・最後へのジャンプボタン */}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleQuickJump('start')}
-                        disabled={pagination.page === 1}
-                        className="hidden sm:flex"
-                      >
+                                         <div className="flex items-center gap-2 flex-wrap">
+                       {/* 最初・最後へのジャンプボタン */}
+                       <Button
+                         variant="outline"
+                         size="sm"
+                         onClick={() => handleQuickJump('start')}
+                         disabled={selectedSegment === 'all' ? pagination.page === 1 : currentPage === 1}
+                         className="hidden sm:flex"
+                       >
                         <SkipBack className="w-4 h-4" />
                         最初
                       </Button>
@@ -1840,64 +2229,79 @@ export default function AlertsPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => handlePageChange(pagination.page - 1)}
-                        disabled={!pagination.hasPrev}
-                      >
+                                                 onClick={() => handlePageChange((selectedSegment === 'all' ? pagination.page : currentPage) - 1)}
+                         disabled={selectedSegment === 'all' ? !pagination.hasPrev : currentPage <= 1}
+                       >
                         <ChevronLeft className="w-4 h-4" />
                         前へ
                       </Button>
                       
                                               {/* ページ番号表示（レスポンシブ対応） */}
-                        <div className="flex items-center gap-1">
-                          {Array.from({ length: Math.min(5, pagination.totalPages) }, (_, i) => {
-                          let page: number
-                          if (pagination.totalPages <= 5) {
-                            page = i + 1
-                          } else {
-                            const start = Math.max(1, pagination.page - 2)
-                            const end = Math.min(pagination.totalPages, start + 4)
-                            const adjustedStart = Math.max(1, end - 4)
-                            page = adjustedStart + i
-                          }
-                          
-                          if (page <= pagination.totalPages) {
-                            return (
-                              <Button
-                                key={page}
-                                variant={page === pagination.page ? "default" : "outline"}
-                                size="sm"
-                                onClick={() => handlePageChange(page)}
-                                className="w-8 h-8 p-0"
-                              >
-                                {page}
-                              </Button>
-                            )
-                          }
-                          return null
-                        })}
-                        
-                                                  {pagination.totalPages > 5 && 
-                           pagination.page < pagination.totalPages - 2 && (
-                          <>
-                            <span className="text-muted-foreground">...</span>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handlePageChange(pagination.totalPages)}
-                              className="w-8 h-8 p-0"
-                            >
-                              {pagination.totalPages}
-                            </Button>
-                          </>
-                        )}
-                      </div>
+                                                <div className="flex items-center gap-1">
+                          {selectedSegment === 'all' ? (
+                            <>
+                              {Array.from({ length: Math.min(5, pagination.totalPages) }, (_, i) => {
+                                let page: number
+                                if (pagination.totalPages <= 5) {
+                                  page = i + 1
+                                } else {
+                                  const start = Math.max(1, pagination.page - 2)
+                                  const end = Math.min(pagination.totalPages, start + 4)
+                                  const adjustedStart = Math.max(1, end - 4)
+                                  page = adjustedStart + i
+                                }
+                                if (page <= pagination.totalPages) {
+                                  return (
+                                    <Button
+                                      key={page}
+                                      variant={page === pagination.page ? "default" : "outline"}
+                                      size="sm"
+                                      onClick={() => handlePageChange(page)}
+                                      className="w-8 h-8 p-0"
+                                    >
+                                      {page}
+                                    </Button>
+                                  )
+                                }
+                                return null
+                              })}
+                              {pagination.totalPages > 5 && pagination.page < pagination.totalPages - 2 && (
+                                <>
+                                  <span className="text-muted-foreground">...</span>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handlePageChange(pagination.totalPages)}
+                                    className="w-8 h-8 p-0"
+                                  >
+                                    {pagination.totalPages}
+                                  </Button>
+                                </>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              {Array.from({ length: Math.ceil(filteredAlerts.length / pagination.limit) }).map((_, i) => (
+                                <Button
+                                  key={i + 1}
+                                  variant={i + 1 === currentPage ? "default" : "outline"}
+                                  size="sm"
+                                  onClick={() => setCurrentPage(i + 1)}
+                                  className="w-8 h-8 p-0"
+                                >
+                                  {i + 1}
+                                </Button>
+                              ))}
+                            </>
+                          )}
+                        </div>
 
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => handlePageChange(pagination.page + 1)}
-                        disabled={!pagination.hasNext}
-                      >
+                                                 onClick={() => handlePageChange((selectedSegment === 'all' ? pagination.page : currentPage) + 1)}
+                         disabled={selectedSegment === 'all' ? !pagination.hasNext : currentPage * pagination.limit >= filteredAlerts.length}
+                       >
                         次へ
                         <ChevronRight className="w-4 h-4" />
                       </Button>

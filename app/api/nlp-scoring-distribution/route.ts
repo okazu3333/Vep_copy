@@ -6,17 +6,8 @@ import { BigQuery } from '@google-cloud/bigquery'
 const bigquery = new BigQuery()
 const nlpAnalyzer = new NLPAnalyzerV2()
 
-// パターンマッチング結果の型定義
-interface PatternMatchResult {
-  pattern_id: string
-  pattern_name: string
-  confidence: number
-  matched_conditions: string[]
-  risk_score: number
-  urgency_level: 'critical' | 'high' | 'medium' | 'low'
-  business_impact: 'high' | 'medium' | 'low'
-  recommended_actions: string[]
-}
+// パターンマッチング結果の型定義（nlp-analyzer-v2.tsからインポート）
+import { PatternMatchResult } from '@/lib/nlp-analyzer-v2'
 
 export async function POST(request: NextRequest) {
   try {
@@ -42,10 +33,16 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error('NLP分析・スコアリング・振り分けエラー:', error)
+    console.error('エラー詳細:', {
+      message: error instanceof Error ? error.message : 'Unknown error',
+      stack: error instanceof Error ? error.stack : undefined,
+      name: error instanceof Error ? error.constructor.name : 'Unknown'
+    })
     return NextResponse.json({
       success: false,
       error: '処理中にエラーが発生しました',
-      details: error instanceof Error ? error.message : 'Unknown error'
+      details: error instanceof Error ? error.message : 'Unknown error',
+      errorType: error instanceof Error ? error.constructor.name : 'Unknown'
     }, { status: 500 })
   }
 }
@@ -53,27 +50,49 @@ export async function POST(request: NextRequest) {
 // メールの分析とスコアリング
 async function analyzeAndScoreEmails(limit: number, saveResults: boolean) {
   const startTime = Date.now()
-  
-  try {
-    console.log(`📧 ${limit}件のメールを分析・スコアリング開始`)
+  console.log(`🚀 ${limit}件のメール分析・スコアリング開始...`)
 
+  try {
     // BigQueryからメールデータを取得
     const query = `
-      SELECT 
-        message_id,
-        thread_id,
-        sender_email,
-        subject,
-        body,
-        date
-      FROM \`viewpers.salesguard_alerts.email_messages\`
-      WHERE body IS NOT NULL AND LENGTH(TRIM(body)) > 10
+      SELECT message_id, thread_id, \`from\` as sender_email, subject, body, date
+      FROM \`viewpers.salesguard_alerts.alerts_clean_v7_dedup\`
+      WHERE (
+        body NOT LIKE '$B%' AND body NOT LIKE '%$B%' AND
+        body NOT LIKE '%以下のとおり配信依頼送信完了しました%' AND
+        subject NOT LIKE '%配信管理システム配信完了報告%' AND
+        \`from\` NOT LIKE '%info@%' AND \`from\` NOT LIKE '%noreply@%' AND
+        \`from\` NOT LIKE '%support@%' AND \`from\` NOT LIKE '%magazine@%'
+      )
       ORDER BY date DESC
       LIMIT ${limit}
     `
 
-    const [rows] = await bigquery.query({ query })
-    console.log(`📊 ${rows.length}件のメールデータを取得しました`)
+    console.log('📊 BigQueryクエリ実行中...')
+    const [rows] = await bigquery.query({ query, useLegacySql: false })
+    console.log(`✅ ${rows.length}件のメールデータを取得`)
+
+    if (rows.length === 0) {
+      return {
+        success: true,
+        message: '分析対象のメールがありません',
+        data: {
+          total_processed: 0,
+          successful_analyses: 0,
+          failed_analyses: 0,
+          analysis_results: []
+        },
+        summary: {
+          total_messages: 0,
+          risk_score_distribution: {},
+          urgency_level_distribution: {},
+          business_impact_distribution: {},
+          segment_distribution: {},
+          top_patterns: []
+        },
+        processing_time_ms: Date.now() - startTime
+      }
+    }
 
     const analysisResults: Array<{
       message_id: string
@@ -82,31 +101,60 @@ async function analyzeAndScoreEmails(limit: number, saveResults: boolean) {
       subject: string
       body: string
       date: string
-      nlp_analysis: any
-      pattern_matches: PatternMatchResult[]
-      top_pattern: PatternMatchResult | null
-      final_risk_score: number
-      final_urgency_level: string
-      final_business_impact: string
-      assigned_segments: string[]
+      nlp_analysis?: any
+      pattern_matches?: PatternMatchResult[]
+      top_pattern?: PatternMatchResult | null
+      final_risk_score?: number
+      final_urgency_level?: string
+      final_business_impact?: string
+      assigned_segments?: string[]
+      error?: {
+        message: string
+        type: string
+        stack?: string
+      }
       analysis_timestamp: string
     }> = []
 
     let successful = 0
     let failed = 0
 
-    // 各メールに対して分析を実行
     for (const row of rows) {
       try {
-        // NLP分析
-        const nlpResult = await nlpAnalyzer.analyzeText(row.body)
-        
-        // パターンマッチング
-        const patternMatches = PatternMatcherV2.matchPatterns(
-          row.subject || '',
-          row.body,
-          nlpResult
-        )
+        console.log(`🔍 分析中: ${row.subject || '件名なし'}`)
+
+        // 前処理付きNLP分析を実行
+        let nlpResult: NLPAnalysisResult | null = null
+        try {
+          nlpResult = await nlpAnalyzer.analyzeTextWithPreprocessing(row.body)
+          console.log(`✅ NLP分析完了: ${nlpResult ? '成功' : '失敗'}`)
+        } catch (error) {
+          console.warn(`⚠️ NLP分析エラー:`, error)
+          nlpResult = null
+        }
+
+        // パターンマッチング実行
+        let patternMatches: PatternMatchResult[] = []
+        try {
+          if (nlpResult) {
+            patternMatches = PatternMatcherV2.matchPatterns(
+              row.subject || '',
+              row.body,
+              nlpResult
+            )
+          } else {
+            // NLP分析が失敗した場合は基本的なキーワードマッチングのみ実行
+            patternMatches = PatternMatcherV2.matchPatterns(
+              row.subject || '',
+              row.body,
+              null
+            )
+          }
+          console.log(`✅ パターンマッチング完了: ${patternMatches.length}件のパターンを検出`)
+        } catch (error) {
+          console.warn(`⚠️ パターンマッチングエラー:`, error)
+          patternMatches = []
+        }
 
         // トップパターンの決定
         const topPattern = patternMatches.length > 0 ? patternMatches[0] : null
@@ -145,13 +193,45 @@ async function analyzeAndScoreEmails(limit: number, saveResults: boolean) {
         }
 
       } catch (error) {
-        console.error(`メール分析エラー (${row.message_id}):`, error)
+        console.error(`❌ メール分析エラー (${row.message_id}):`, error)
+        console.error('エラー詳細:', {
+          message: error instanceof Error ? error.message : 'Unknown error',
+          stack: error instanceof Error ? error.stack : undefined,
+          row: {
+            message_id: row.message_id,
+            body_length: row.body?.length || 0,
+            subject: row.subject
+          }
+        })
+        
+        // エラー情報を結果に含める
+        const errorResult = {
+          message_id: row.message_id,
+          thread_id: row.thread_id,
+          sender_email: row.sender_email,
+          subject: row.subject || '',
+          body: row.body,
+          date: row.date,
+          error: {
+            message: error instanceof Error ? error.message : 'Unknown error',
+            type: error instanceof Error ? error.constructor.name : 'Unknown',
+            stack: error instanceof Error ? error.stack : undefined
+          },
+          analysis_timestamp: new Date().toISOString()
+        }
+        
+        analysisResults.push(errorResult)
         failed++
       }
     }
 
     // 結果をBigQueryに保存
     if (saveResults && analysisResults.length > 0) {
+          console.log('💾 BigQuery保存開始...')
+    console.log('📊 保存対象データ数:', analysisResults.length)
+    console.log('📝 最初のデータサンプル:', JSON.stringify(analysisResults[0], null, 2))
+    console.log('🔍 pattern_matchesの型:', typeof analysisResults[0].pattern_matches)
+    console.log('🔍 pattern_matchesの内容:', analysisResults[0].pattern_matches)
       await saveAnalysisResultsToBigQuery(analysisResults)
     }
 
@@ -176,6 +256,11 @@ async function analyzeAndScoreEmails(limit: number, saveResults: boolean) {
 
   } catch (error) {
     console.error('メール分析・スコアリングエラー:', error)
+    console.error('エラー詳細:', {
+      message: error instanceof Error ? error.message : 'Unknown error',
+      stack: error instanceof Error ? error.stack : undefined,
+      name: error instanceof Error ? error.constructor.name : 'Unknown'
+    })
     throw error
   }
 }
@@ -211,7 +296,7 @@ async function distributeToSegments() {
     const segmentGroups: Record<string, any[]> = {}
     
     rows.forEach(row => {
-      const segments = JSON.parse(row.assigned_segments || '[]')
+      const segments = Array.isArray(row.assigned_segments) ? row.assigned_segments : []
       segments.forEach((segment: string) => {
         if (!segmentGroups[segment]) {
           segmentGroups[segment] = []
@@ -274,7 +359,7 @@ async function getAnalysisSummary() {
         COUNT(CASE WHEN final_risk_score >= 60 AND final_risk_score < 80 THEN 1 END) as medium_risk_count,
         COUNT(CASE WHEN final_risk_score < 60 THEN 1 END) as low_risk_count,
         AVG(final_risk_score) as avg_risk_score,
-        COUNT(DISTINCT assigned_segments) as unique_segments
+        COUNT(DISTINCT TO_JSON_STRING(assigned_segments)) as unique_segments
       FROM \`viewpers.salesguard_alerts.nlp_analysis_results\`
       WHERE final_risk_score > 0
     `
@@ -342,12 +427,12 @@ async function saveAnalysisResultsToBigQuery(results: any[]) {
         { name: 'body', type: 'STRING' },
         { name: 'date', type: 'STRING' },
         { name: 'nlp_analysis', type: 'STRING' },
-        { name: 'pattern_matches', type: 'STRING' },
+        { name: 'pattern_matches', type: 'ARRAY<STRUCT<pattern_id STRING, pattern_name STRING, confidence FLOAT64, matched_conditions ARRAY<STRING>, risk_score FLOAT64, urgency_level STRING, business_impact STRING, recommended_actions ARRAY<STRING>>>' },
         { name: 'top_pattern', type: 'STRING' },
         { name: 'final_risk_score', type: 'INT64' },
         { name: 'final_urgency_level', type: 'STRING' },
         { name: 'final_business_impact', type: 'STRING' },
-        { name: 'assigned_segments', type: 'STRING' },
+        { name: 'assigned_segments', type: 'ARRAY<STRING>' },
         { name: 'analysis_timestamp', type: 'TIMESTAMP' }
       ]
 
@@ -355,7 +440,7 @@ async function saveAnalysisResultsToBigQuery(results: any[]) {
       console.log('NLP分析結果テーブルを作成しました')
     }
 
-    // データを挿入
+    // データを挿入（シンプルなテーブル用）
     const rows = results.map(result => ({
       message_id: result.message_id,
       thread_id: result.thread_id,
@@ -363,16 +448,33 @@ async function saveAnalysisResultsToBigQuery(results: any[]) {
       subject: result.subject,
       body: result.body,
       date: result.date,
-      nlp_analysis: JSON.stringify(result.nlp_analysis),
-      pattern_matches: JSON.stringify(result.pattern_matches),
-      top_pattern: JSON.stringify(result.top_pattern),
-      final_risk_score: result.final_risk_score,
-      final_urgency_level: result.final_urgency_level,
-      final_business_impact: result.final_business_impact,
-      assigned_segments: JSON.stringify(result.assigned_segments),
+      nlp_sentiment_score: result.nlp_analysis?.sentiment?.score || 0,
+      nlp_sentiment_magnitude: result.nlp_analysis?.sentiment?.magnitude || 0,
+      nlp_language: result.nlp_analysis?.syntax?.language || 'unknown',
+      pattern_matches_count: result.pattern_matches?.length || 0,
+      top_pattern_name: result.top_pattern?.pattern_name || 'none',
+      top_pattern_confidence: result.top_pattern?.confidence || 0,
+      final_risk_score: result.final_risk_score || 0,
+      final_urgency_level: result.final_urgency_level || 'low',
+      final_business_impact: result.final_business_impact || 'low',
+      assigned_segments_count: result.assigned_segments?.length || 0,
+      error_message: result.error?.message || null,
       analysis_timestamp: result.analysis_timestamp
     }))
 
+    console.log('📝 挿入データの型確認:', rows.map(row => ({
+      message_id: typeof row.message_id,
+      thread_id: typeof row.thread_id,
+      pattern_matches_count: typeof row.pattern_matches_count,
+      assigned_segments_count: typeof row.assigned_segments_count
+    })))
+    
+    console.log('🔍 最初の行の詳細:', {
+      pattern_matches_count: rows[0].pattern_matches_count,
+      assigned_segments_count: rows[0].assigned_segments_count,
+      top_pattern_name: rows[0].top_pattern_name
+    })
+    
     await table.insert(rows)
     console.log(`${rows.length}件の分析結果を保存しました`)
 

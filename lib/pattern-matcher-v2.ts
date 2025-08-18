@@ -296,6 +296,62 @@ export const DETECTION_PATTERNS: DetectionPattern[] = [
       '「重大な障害が発生しています」'
     ],
     useCase: '社内での危機的な状況の通報'
+  },
+  {
+    id: 'unresponded_important_inquiry',
+    name: '未返信重要問い合わせ',
+    description: '顧客からの重要な問い合わせで未返信のもの',
+    category: 'high',
+    keywords: ['問い合わせ', 'お問い合わせ', 'ご質問', '相談', 'お願い', '依頼', '検討', '提案', '見積もり', 'お見積もり', '導入', '導入したい', '興味', '詳しく', '教えて'],
+    nlpConditions: {
+      sentiment: { min: -0.1, max: 0.5 },
+      magnitude: { min: 0.8 },
+      urgency: { indicators: ['問い合わせ', '相談', '依頼', '検討'], required: 1 }
+    },
+    riskScore: 75,
+    urgencyLevel: 'high',
+    businessImpact: 'high',
+    recommendedActions: [
+      '24時間以内の返信',
+      '担当者の明確化',
+      '具体的な回答内容の準備',
+      'フォローアップのスケジュール',
+      '顧客の期待値の確認'
+    ],
+    examples: [
+      '「サービスについて問い合わせがあります」',
+      '「導入を検討したいと思います」',
+      '「詳しく教えていただけますか」'
+    ],
+    useCase: '顧客からの重要な問い合わせで未返信のもの'
+  },
+  {
+    id: 'urgent_business_request',
+    name: '緊急業務依頼',
+    description: '緊急度の高い業務依頼や対応要求',
+    category: 'critical',
+    keywords: ['至急', '緊急', '早急', 'すぐに', '今すぐ', '急ぎ', '急いで', '優先', '最優先', '重要', '大切', '大事', '対応', '対応して', '処理', '処理して'],
+    nlpConditions: {
+      sentiment: { min: -0.2, max: 0.3 },
+      magnitude: { min: 1.2 },
+      urgency: { indicators: ['至急', '緊急', '早急', 'すぐに', '今すぐ'], required: 1 }
+    },
+    riskScore: 90,
+    urgencyLevel: 'critical',
+    businessImpact: 'high',
+    recommendedActions: [
+      '即座に担当者に連絡',
+      '1時間以内の対応',
+      '優先度の確認',
+      '上長への報告',
+      '顧客への対応状況連絡'
+    ],
+    examples: [
+      '「至急対応をお願いします」',
+      '「緊急の件でご相談があります」',
+      '「早急に処理していただけますか」'
+    ],
+    useCase: '緊急度の高い業務依頼や対応要求'
   }
 ]
 
@@ -304,12 +360,25 @@ export class PatternMatcherV2 {
   static matchPatterns(
     subject: string,
     body: string,
-    nlpResult: NLPAnalysisResult
+    nlpResult: NLPAnalysisResult | null
   ): PatternMatchResult[] {
     const matches: PatternMatchResult[] = []
     const lowerSubject = subject.toLowerCase()
     const lowerBody = body.toLowerCase()
     const combinedText = `${lowerSubject} ${lowerBody}`
+
+    // nlpResultのnullチェック
+    if (!nlpResult) {
+      console.warn('⚠️ nlpResultがundefinedです。基本的なキーワードマッチングのみ実行します。')
+      // 基本的なキーワードマッチングのみ実行
+      for (const pattern of DETECTION_PATTERNS) {
+        const matchResult = this.evaluatePatternBasic(pattern, combinedText)
+        if (matchResult.confidence > 0.3) {
+          matches.push(matchResult)
+        }
+      }
+      return matches.sort((a, b) => b.confidence - a.confidence)
+    }
 
     for (const pattern of DETECTION_PATTERNS) {
       const matchResult = this.evaluatePattern(pattern, combinedText, nlpResult)
@@ -320,6 +389,35 @@ export class PatternMatcherV2 {
 
     // 信頼度順にソート
     return matches.sort((a, b) => b.confidence - a.confidence)
+  }
+
+  // 基本的なパターン評価（NLP結果なし）
+  private static evaluatePatternBasic(
+    pattern: DetectionPattern,
+    text: string
+  ): PatternMatchResult {
+    let confidence = 0
+    const matchedConditions: string[] = []
+
+    // キーワードマッチングのみ
+    const keywordMatches = pattern.keywords.filter(keyword => 
+      text.includes(keyword.toLowerCase())
+    )
+    if (keywordMatches.length > 0) {
+      confidence += Math.min(keywordMatches.length * 0.2, 0.6)
+      matchedConditions.push(`キーワード: ${keywordMatches.join(', ')}`)
+    }
+
+    return {
+      pattern_id: pattern.id,
+      pattern_name: pattern.name,
+      confidence: Math.min(confidence, 1.0),
+      matched_conditions: matchedConditions,
+      risk_score: pattern.riskScore * confidence,
+      urgency_level: confidence > 0.6 ? pattern.urgencyLevel : 'low',
+      business_impact: confidence > 0.6 ? pattern.businessImpact : 'low',
+      recommended_actions: pattern.recommendedActions
+    }
   }
 
   // 個別パターンの評価

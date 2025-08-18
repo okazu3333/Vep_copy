@@ -1,5 +1,6 @@
 import { LanguageServiceClient, protos } from '@google-cloud/language'
 import { BigQuery } from '@google-cloud/bigquery'
+import { TextDecoder } from './text-decoder'
 
 // NLP分析結果の型定義
 export interface NLPAnalysisResult {
@@ -63,37 +64,172 @@ export class NLPAnalyzerV2 {
   private bigquery: BigQuery
 
   constructor() {
-    this.languageClient = new LanguageServiceClient()
-    this.bigquery = new BigQuery()
+    // Google Cloud認証の設定
+    const projectId = process.env.GOOGLE_CLOUD_PROJECT_ID || 'viewpers'
+    
+    console.log('🔐 Google Cloud認証設定:', {
+      projectId,
+      hasCredentials: !!process.env.GOOGLE_APPLICATION_CREDENTIALS,
+      useDefaultCredentials: !process.env.GOOGLE_APPLICATION_CREDENTIALS
+    })
+
+    try {
+      this.languageClient = new LanguageServiceClient({
+        projectId: projectId
+      })
+      this.bigquery = new BigQuery({
+        projectId: projectId
+      })
+      
+      console.log('✅ Google Cloudクライアント初期化完了')
+    } catch (error) {
+      console.error('❌ Google Cloudクライアント初期化エラー:', error)
+      throw error
+    }
+  }
+
+  /**
+   * テキストの前処理を行ってからNLP分析を実行
+   */
+  async analyzeTextWithPreprocessing(text: string): Promise<NLPAnalysisResult | null> {
+    try {
+      // 1. 文字化けデータの前処理
+      const preprocessedText = this.preprocessText(text)
+      
+      if (!preprocessedText || preprocessedText.trim().length < 10) {
+        console.log('⚠️ 前処理後のテキストが短すぎるか空です:', {
+          originalLength: text.length,
+          preprocessedLength: preprocessedText?.length || 0
+        })
+        return null
+      }
+
+      // 2. NLP分析実行
+      return await this.analyzeText(preprocessedText)
+    } catch (error) {
+      console.error('❌ 前処理付きNLP分析エラー:', error)
+      return null
+    }
+  }
+
+  /**
+   * テキストの前処理
+   */
+  private preprocessText(text: string): string {
+    if (!text || text.length === 0) {
+      return ''
+    }
+
+    try {
+      // 1. 文字化けデータの復号化
+      const decodeResult = TextDecoder.decodeText(text)
+      let processedText = decodeResult.success ? decodeResult.decodedText : text
+
+      // 2. HTMLタグの除去
+      processedText = this.removeHtmlTags(processedText)
+
+      // 3. 特殊文字の正規化
+      processedText = this.normalizeSpecialCharacters(processedText)
+
+      // 4. 空白の正規化
+      processedText = this.normalizeWhitespace(processedText)
+
+      // 5. 文字化けパターンの除去
+      processedText = this.removeGarbledPatterns(processedText)
+
+      console.log('🔧 テキスト前処理完了:', {
+        originalLength: text.length,
+        processedLength: processedText.length,
+        decodeSuccess: decodeResult.success,
+        decodeConfidence: decodeResult.confidence
+      })
+
+      return processedText
+    } catch (error) {
+      console.error('❌ テキスト前処理エラー:', error)
+      return text // エラーの場合は元のテキストを返す
+    }
+  }
+
+  /**
+   * HTMLタグの除去
+   */
+  private removeHtmlTags(text: string): string {
+    return text.replace(/<[^>]*>/g, '')
+  }
+
+  /**
+   * 特殊文字の正規化
+   */
+  private normalizeSpecialCharacters(text: string): string {
+    return text
+      .replace(/[^\x00-\x7F\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF\uFF00-\uFFEF]/g, '')
+      .replace(/[\u0000-\u001F\u007F-\u009F]/g, '')
+  }
+
+  /**
+   * 空白の正規化
+   */
+  private normalizeWhitespace(text: string): string {
+    return text
+      .replace(/\s+/g, ' ')
+      .replace(/\n+/g, '\n')
+      .trim()
+  }
+
+  /**
+   * 文字化けパターンの除去
+   */
+  private removeGarbledPatterns(text: string): string {
+    return text
+      .replace(/\$B[^$]*\$B/g, '') // $B...$B パターン
+      .replace(/[^\x00-\x7F\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF\uFF00-\uFFEF\s]/g, '') // 不正文字
+      .replace(/\s+/g, ' ')
+      .trim()
   }
 
   // 単一テキストのNLP分析
   async analyzeText(text: string): Promise<any> {
     try {
+      console.log('🔍 NLP分析開始:', {
+        textLength: text.length,
+        textPreview: text.substring(0, 100) + '...'
+      })
+
       const document = {
         content: text,
         type: 'PLAIN_TEXT' as const,
         language: 'ja'
       }
 
+      console.log('📄 ドキュメント準備完了:', document)
+
       // 感情分析
+      console.log('😊 感情分析実行中...')
       const [sentimentResult] = await this.languageClient.analyzeSentiment({ document })
       const sentiment = sentimentResult.documentSentiment
+      console.log('✅ 感情分析完了:', sentiment)
 
       // エンティティ分析
+      console.log('🏷️ エンティティ分析実行中...')
       const [entityResult] = await this.languageClient.analyzeEntities({ document })
       const entities = entityResult.entities || []
+      console.log('✅ エンティティ分析完了:', entities.length, '件')
 
       // カテゴリ分析
+      console.log('📂 カテゴリ分析実行中...')
       const [categoryResult] = await this.languageClient.classifyText({ document })
       const categories = categoryResult.categories || []
+      console.log('✅ カテゴリ分析完了:', categories.length, '件')
 
       // 構文分析
+      console.log('🔤 構文分析実行中...')
       const [syntaxResult] = await this.languageClient.analyzeSyntax({ document })
       const tokens = syntaxResult.tokens || []
       const sentences = syntaxResult.sentences || []
+      console.log('✅ 構文分析完了:', { tokens: tokens.length, sentences: sentences.length })
 
-      return {
+      const result = {
         sentiment: {
           score: sentiment?.score || 0,
           magnitude: sentiment?.magnitude || 0,
@@ -115,8 +251,18 @@ export class NLPAnalyzerV2 {
           avg_sentence_length: sentences.length > 0 ? tokens.length / sentences.length : 0
         }
       }
+
+      console.log('🎉 NLP分析完了:', result)
+      return result
+
     } catch (error) {
-      console.error('NLP分析エラー:', error)
+      console.error('❌ NLP分析エラー:', error)
+      console.error('エラー詳細:', {
+        message: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : undefined,
+        textLength: text?.length || 0,
+        textPreview: text?.substring(0, 100) + '...' || 'N/A'
+      })
       throw error
     }
   }

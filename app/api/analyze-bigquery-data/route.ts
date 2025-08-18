@@ -46,7 +46,7 @@ async function getDataOverview() {
           SELECT 
             COUNT(*) as total_records,
             COUNT(DISTINCT thread_id) as unique_threads,
-            COUNT(DISTINCT sender_email) as unique_senders,
+            COUNT(DISTINCT \`from\`) as unique_senders,
             MIN(date) as earliest_date,
             MAX(date) as latest_date,
             AVG(LENGTH(body)) as avg_body_length,
@@ -62,9 +62,9 @@ async function getDataOverview() {
           SELECT 
             COUNT(*) as total_records,
             COUNT(DISTINCT thread_id) as unique_threads,
-            COUNT(DISTINCT sender_email) as unique_senders,
-            MIN(created_at) as earliest_created,
-            MAX(created_at) as latest_created
+            COUNT(DISTINCT \`from\`) as unique_senders,
+            MIN(date) as earliest_created,
+            MAX(date) as latest_created
           FROM \`viewpers.salesguard_alerts.alerts_clean_v7_dedup\`
         `,
         description: 'alerts_clean_v7_dedupテーブルの概要'
@@ -112,7 +112,7 @@ async function getSampleData() {
           SELECT 
             message_id,
             thread_id,
-            sender_email,
+            \`from\` as sender_email,
             subject,
             SUBSTR(body, 1, 200) as body_preview,
             date,
@@ -127,15 +127,15 @@ async function getSampleData() {
         name: 'alerts_clean_sample',
         query: `
           SELECT 
-            id,
+            alert_id as id,
             thread_id,
-            sender_email,
+            \`from\` as sender_email,
             subject,
             SUBSTR(body, 1, 200) as body_preview,
-            created_at,
+            date as created_at,
             LENGTH(body) as body_length
           FROM \`viewpers.salesguard_alerts.alerts_clean_v7_dedup\`
-          ORDER BY created_at DESC
+          ORDER BY date DESC
           LIMIT 10
         `,
         description: 'alerts_clean_v7_dedupの最新10件'
