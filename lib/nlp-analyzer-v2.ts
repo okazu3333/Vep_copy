@@ -57,6 +57,17 @@ export interface PatternMatchResult {
   urgency_level: 'critical' | 'high' | 'medium' | 'low'
   business_impact: 'high' | 'medium' | 'low'
   recommended_actions: string[]
+  detection_details: {
+    keyword_matches: string[]
+    sentiment_analysis: {
+      score: number
+      magnitude: number
+      label: string
+    }
+    urgency_indicators: string[]
+    confidence_factors: string[]
+    reasoning: string
+  }
 }
 
 export class NLPAnalyzerV2 {

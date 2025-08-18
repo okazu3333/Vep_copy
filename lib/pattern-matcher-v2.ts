@@ -301,16 +301,16 @@ export const DETECTION_PATTERNS: DetectionPattern[] = [
     id: 'unresponded_important_inquiry',
     name: '未返信重要問い合わせ',
     description: '顧客からの重要な問い合わせで未返信のもの',
-    category: 'high',
+    category: 'medium',
     keywords: ['問い合わせ', 'お問い合わせ', 'ご質問', '相談', 'お願い', '依頼', '検討', '提案', '見積もり', 'お見積もり', '導入', '導入したい', '興味', '詳しく', '教えて'],
     nlpConditions: {
       sentiment: { min: -0.1, max: 0.5 },
       magnitude: { min: 0.8 },
       urgency: { indicators: ['問い合わせ', '相談', '依頼', '検討'], required: 1 }
     },
-    riskScore: 75,
-    urgencyLevel: 'high',
-    businessImpact: 'high',
+    riskScore: 45,
+    urgencyLevel: 'medium',
+    businessImpact: 'medium',
     recommendedActions: [
       '24時間以内の返信',
       '担当者の明確化',
@@ -336,7 +336,7 @@ export const DETECTION_PATTERNS: DetectionPattern[] = [
       magnitude: { min: 1.2 },
       urgency: { indicators: ['至急', '緊急', '早急', 'すぐに', '今すぐ'], required: 1 }
     },
-    riskScore: 90,
+    riskScore: 85,
     urgencyLevel: 'critical',
     businessImpact: 'high',
     recommendedActions: [
@@ -381,7 +381,7 @@ export class PatternMatcherV2 {
     }
 
     for (const pattern of DETECTION_PATTERNS) {
-      const matchResult = this.evaluatePattern(pattern, combinedText, nlpResult)
+      const matchResult = this.evaluatePattern(pattern, combinedText, lowerSubject, nlpResult)
       if (matchResult.confidence > 0.3) { // 信頼度30%以上の場合のみ
         matches.push(matchResult)
       }
@@ -408,54 +408,122 @@ export class PatternMatcherV2 {
       matchedConditions.push(`キーワード: ${keywordMatches.join(', ')}`)
     }
 
+    // 検知詳細の生成（基本版）
+    const detectionDetails = {
+      keyword_matches: keywordMatches,
+      sentiment_analysis: {
+        score: 0,
+        magnitude: 0,
+        label: 'NEUTRAL'
+      },
+      urgency_indicators: [],
+      confidence_factors: [`キーワード一致: ${keywordMatches.length}個`],
+      reasoning: `${pattern.name}として検知されました。キーワード「${keywordMatches.join('、')}」が含まれています。`
+    }
+
+    // リスクスコアの上限を100%に制限
+    const riskScore = Math.min(100, Math.round(pattern.riskScore * confidence))
+    
     return {
       pattern_id: pattern.id,
       pattern_name: pattern.name,
       confidence: Math.min(confidence, 1.0),
       matched_conditions: matchedConditions,
-      risk_score: pattern.riskScore * confidence,
+      risk_score: riskScore,
       urgency_level: confidence > 0.6 ? pattern.urgencyLevel : 'low',
       business_impact: confidence > 0.6 ? pattern.businessImpact : 'low',
-      recommended_actions: pattern.recommendedActions
+      recommended_actions: pattern.recommendedActions,
+      detection_details: detectionDetails
     }
   }
 
   // 個別パターンの評価
   private static evaluatePattern(
     pattern: DetectionPattern,
-    text: string,
+    textLower: string,
+    subjectLower: string,
     nlpResult: NLPAnalysisResult
   ): PatternMatchResult {
     let confidence = 0
     const matchedConditions: string[] = []
 
-    // キーワードマッチング
+    // キーワードマッチング（基本スコア 最大0.25）
     const keywordMatches = pattern.keywords.filter(keyword => 
-      text.includes(keyword.toLowerCase())
+      textLower.includes(keyword.toLowerCase())
     )
+    let keywordScore = 0
     if (keywordMatches.length > 0) {
-      confidence += Math.min(keywordMatches.length * 0.2, 0.6) // 最大60%
+      // キーワード数に応じたスコア（最大0.25）
+      keywordScore = Math.min(keywordMatches.length * 0.1, 0.25)
       matchedConditions.push(`キーワード: ${keywordMatches.join(', ')}`)
     }
 
-    // NLP条件の評価
-    const nlpScore = this.evaluateNLPConditions(pattern.nlpConditions, nlpResult)
-    confidence += nlpScore.score * 0.4 // 最大40%
-    if (nlpScore.matchedConditions.length > 0) {
-      matchedConditions.push(...nlpScore.matchedConditions)
+    // NLP条件の評価（感情・緊急度など）
+    const nlpEval = this.evaluateNLPConditions(pattern.nlpConditions, nlpResult, textLower, subjectLower)
+
+    // 信頼度の計算（キーワード + NLP、最大1.0）
+    confidence = Math.min(keywordScore + nlpEval.score, 1.0)
+
+    if (nlpEval.matchedConditions.length > 0) {
+      matchedConditions.push(...nlpEval.matchedConditions)
+    }
+
+    // 二種類以上のシグナル必須（キーワード/感情+強度/緊急度）
+    const hasKeyword = keywordMatches.length > 0
+    const hasSentimentSignal = Math.abs(nlpResult.sentiment.score) >= 0.15 && nlpResult.sentiment.magnitude >= 0.8
+    const urgencyIndicators = pattern.nlpConditions.urgency?.indicators || []
+    const urgencyMatches = urgencyIndicators.filter(ind => textLower.includes(ind.toLowerCase()))
+    const hasUrgencySignal = urgencyMatches.length > 0
+    const signalCount = [hasKeyword, hasSentimentSignal, hasUrgencySignal].filter(Boolean).length
+    if (signalCount < 2) {
+      confidence = confidence * 0.5
+      matchedConditions.push('証拠不足: シグナルが1種類以下')
+    }
+
+    // パターン別の必須条件/しきい値
+    if (pattern.id === 'unresponded_important_inquiry') {
+      if (confidence < 0.45) {
+        confidence = 0
+      }
+    }
+    if (pattern.id === 'urgent_business_request') {
+      const hasUrgencyInSubject = (pattern.nlpConditions.urgency?.indicators || []).some(ind => subjectLower.includes(ind.toLowerCase()))
+      if (!hasUrgencyInSubject && nlpResult.sentiment.magnitude < 1.2) {
+        confidence = confidence * 0.7
+        matchedConditions.push('条件弱: 件名に緊急語なし かつ 感情強度低')
+      }
     }
 
     // リスクスコアの計算
-    const riskScore = this.calculateRiskScore(pattern, confidence, nlpResult)
-    
+    let riskScore = this.calculateRiskScore(pattern, confidence, nlpResult)
+
+    // 件名ブースト（緊急語が件名にある場合、最大5%）
+    const hasUrgencyInSubject = (pattern.nlpConditions.urgency?.indicators || []).some(ind => subjectLower.includes(ind.toLowerCase()))
+    if (hasUrgencyInSubject) {
+      riskScore = Math.min(100, Math.round(riskScore * 1.05))
+      matchedConditions.push('件名一致ブースト: 緊急語が件名に一致（+5%）')
+    }
+
+    // パターン別上限
+    if (pattern.id === 'unresponded_important_inquiry') {
+      riskScore = Math.min(riskScore, 70)
+    } else if (pattern.id === 'follow_up_dissatisfaction') {
+      riskScore = Math.min(riskScore, 80)
+    } else if (pattern.id === 'complaint_urgent') {
+      riskScore = Math.min(riskScore, 95)
+    }
+
     // 緊急度レベルの決定
     const urgencyLevel = this.determineUrgencyLevel(pattern, confidence, nlpResult)
     
     // ビジネスインパクトの評価
     const businessImpact = this.evaluateBusinessImpact(pattern, confidence, nlpResult)
-    
+
     // 推奨アクションの生成
     const recommendedActions = this.generateRecommendedActions(pattern, urgencyLevel, businessImpact)
+
+    // 検知詳細の生成
+    const detectionDetails = this.generateDetectionDetails(pattern, textLower, nlpResult, confidence, matchedConditions)
 
     return {
       pattern_id: pattern.id,
@@ -465,26 +533,29 @@ export class PatternMatcherV2 {
       risk_score: riskScore,
       urgency_level: urgencyLevel,
       business_impact: businessImpact,
-      recommended_actions: recommendedActions
+      recommended_actions: recommendedActions,
+      detection_details: detectionDetails
     }
   }
 
-  // NLP条件の評価
+  // NLP条件の評価（重み: 感情0.35 / 強度0.15 / 緊急0.25）
   private static evaluateNLPConditions(
     conditions: DetectionPattern['nlpConditions'],
-    nlpResult: NLPAnalysisResult
+    nlpResult: NLPAnalysisResult,
+    textLower: string,
+    subjectLower: string
   ): { score: number; matchedConditions: string[] } {
     let score = 0
     const matchedConditions: string[] = []
 
-    // 感情分析の評価
+    // 感情分析の評価（最大0.35）
     if (conditions.sentiment) {
       const sentiment = conditions.sentiment
       const currentSentiment = nlpResult.sentiment.score
       const currentLabel = nlpResult.sentiment.label
 
       if (sentiment.required && currentLabel === sentiment.required) {
-        score += 0.3
+        score += 0.35
         matchedConditions.push(`感情: ${currentLabel}`)
       } else if (sentiment.min !== undefined && currentSentiment >= sentiment.min) {
         score += 0.2
@@ -495,87 +566,32 @@ export class PatternMatcherV2 {
       }
     }
 
-    // 感情の強度の評価
+    // 感情の強度の評価（最大0.15）
     if (conditions.magnitude) {
       const magnitude = conditions.magnitude
       const currentMagnitude = nlpResult.sentiment.magnitude
 
       if (magnitude.min !== undefined && currentMagnitude >= magnitude.min) {
-        score += 0.2
+        score += 0.15
         matchedConditions.push(`感情強度: ${currentMagnitude.toFixed(2)}`)
       } else if (magnitude.max !== undefined && currentMagnitude <= magnitude.max) {
-        score += 0.2
+        score += 0.1
         matchedConditions.push(`感情強度: ${currentMagnitude.toFixed(2)}`)
       }
     }
 
-    // エンティティの評価
-    if (conditions.entities) {
-      const entities = conditions.entities
-      const currentEntities = nlpResult.entities.map(e => e.name.toLowerCase())
-
-      if (entities.required) {
-        const requiredMatches = entities.required.filter(req => 
-          currentEntities.some(current => current.includes(req.toLowerCase()))
-        )
-        if (requiredMatches.length > 0) {
-          score += 0.2
-          matchedConditions.push(`エンティティ: ${requiredMatches.join(', ')}`)
-        }
-      }
-
-      if (entities.excluded) {
-        const excludedMatches = entities.excluded.filter(exc => 
-          currentEntities.some(current => current.includes(exc.toLowerCase()))
-        )
-        if (excludedMatches.length === 0) {
-          score += 0.1
-        }
-      }
-    }
-
-    // カテゴリの評価
-    if (conditions.categories) {
-      const categories = conditions.categories
-      const currentCategories = nlpResult.categories.map(c => c.name.toLowerCase())
-
-      if (categories.required) {
-        const requiredMatches = categories.required.filter(req => 
-          currentCategories.some(current => current.includes(req.toLowerCase()))
-        )
-        if (requiredMatches.length > 0) {
-          score += 0.2
-          matchedConditions.push(`カテゴリ: ${requiredMatches.join(', ')}`)
-        }
-      }
-    }
-
-    // テキスト長の評価
-    if (conditions.textLength) {
-      const textLength = conditions.textLength
-      const currentLength = nlpResult.body.length
-
-      if (textLength.min !== undefined && currentLength >= textLength.min) {
-        score += 0.1
-        matchedConditions.push(`テキスト長: ${currentLength}文字`)
-      } else if (textLength.max !== undefined && currentLength <= textLength.max) {
-        score += 0.1
-        matchedConditions.push(`テキスト長: ${currentLength}文字`)
-      }
-    }
-
-    // 緊急度指標の評価
+    // 緊急度指標の評価（最大0.25、件名一致は重み2倍だが上限でクランプ）
     if (conditions.urgency) {
       const urgency = conditions.urgency
-      const currentText = nlpResult.body.toLowerCase()
       const urgencyMatches = urgency.indicators.filter(indicator => 
-        currentText.includes(indicator.toLowerCase())
+        textLower.includes(indicator.toLowerCase())
       )
-      
       if (urgencyMatches.length > 0) {
-        const urgencyScore = Math.min(urgencyMatches.length * 0.1, 0.3)
+        const baseUrgency = Math.min(urgencyMatches.length * 0.1, 0.25)
+        const hasInSubject = urgency.indicators.some(ind => subjectLower.includes(ind.toLowerCase()))
+        const urgencyScore = Math.min(baseUrgency * (hasInSubject ? 2 : 1), 0.25)
         score += urgencyScore
-        matchedConditions.push(`緊急度指標: ${urgencyMatches.join(', ')}`)
+        matchedConditions.push(`緊急度指標: ${urgencyMatches.join(', ')}${hasInSubject ? '（件名一致）' : ''}`)
       }
     }
 
@@ -588,18 +604,27 @@ export class PatternMatcherV2 {
     confidence: number,
     nlpResult: NLPAnalysisResult
   ): number {
-    let baseScore = pattern.riskScore
+    // 基本スコアを信頼度で調整
+    let adjustedScore = pattern.riskScore * confidence
     
-    // 信頼度による調整
-    const confidenceMultiplier = 0.5 + (confidence * 0.5)
+    // 感情の強度による微調整（±5%に制限）
+    const magnitudeAdjustment = Math.max(-0.05, Math.min(0.05, (nlpResult.sentiment.magnitude - 1.0) * 0.05))
+    adjustedScore = adjustedScore * (1 + magnitudeAdjustment)
     
-    // 感情の強度による調整
-    const magnitudeMultiplier = 1.0 + (nlpResult.sentiment.magnitude * 0.2)
+    // ネガティブ感情の場合はリスクを上げる（最大10%）
+    if (nlpResult.sentiment.score < -0.3) {
+      adjustedScore = adjustedScore * 1.05
+    }
     
-    // 最終スコアの計算
-    const finalScore = baseScore * confidenceMultiplier * magnitudeMultiplier
+    // 最終スコアの計算（0-100の範囲で確実に制限）
+    const finalScore = Math.max(0, Math.min(100, Math.round(adjustedScore)))
     
-    return Math.min(Math.round(finalScore), 100)
+    // デバッグログ（100%を超える場合）
+    if (finalScore > 100) {
+      console.warn(`⚠️ リスクスコアが100%を超えています: ${finalScore}% (パターン: ${pattern.name}, 基本スコア: ${pattern.riskScore}, 信頼度: ${confidence})`)
+    }
+    
+    return finalScore
   }
 
   // 緊急度レベルの決定
@@ -670,5 +695,72 @@ export class PatternMatcherV2 {
 
   static getAllPatterns(): DetectionPattern[] {
     return [...DETECTION_PATTERNS]
+  }
+
+  // 検知詳細の生成
+  private static generateDetectionDetails(
+    pattern: DetectionPattern,
+    text: string,
+    nlpResult: NLPAnalysisResult,
+    confidence: number,
+    matchedConditions: string[]
+  ): {
+    keyword_matches: string[]
+    sentiment_analysis: {
+      score: number
+      magnitude: number
+      label: string
+    }
+    urgency_indicators: string[]
+    confidence_factors: string[]
+    reasoning: string
+  } {
+    // キーワードマッチ
+    const keywordMatches = pattern.keywords.filter(keyword => 
+      text.toLowerCase().includes(keyword.toLowerCase())
+    )
+
+    // 緊急度指標
+    const urgencyIndicators = pattern.nlpConditions.urgency?.indicators || []
+
+    // 信頼度要因
+    const confidenceFactors = [] as string[]
+    confidenceFactors.push(`信頼度: ${(confidence * 100).toFixed(0)}%`)
+    if (keywordMatches.length > 0) {
+      confidenceFactors.push(`キーワード一致: ${keywordMatches.length}個`)
+    }
+    if (nlpResult.sentiment.magnitude > 1.0) {
+      confidenceFactors.push(`感情強度: 高 (${nlpResult.sentiment.magnitude.toFixed(2)})`)
+    }
+    if (matchedConditions.length > 0) {
+      confidenceFactors.push(`条件一致: ${matchedConditions.length}項目`)
+    }
+
+    // 検知理由の説明
+    let reasoning = `${pattern.name}として検知されました。`
+    if (keywordMatches.length > 0) {
+      reasoning += ` キーワードが${keywordMatches.length}個含まれています。`
+    }
+    const s = nlpResult.sentiment
+    if (s.score < -0.3) {
+      reasoning += ` ネガティブな感情表現（score: ${s.score.toFixed(2)}）が検出されています。`
+    } else if (s.score > 0.3) {
+      reasoning += ` ポジティブな感情表現（score: ${s.score.toFixed(2)}）が検出されています。`
+    }
+    if (s.magnitude > 1.0) {
+      reasoning += ` 感情の強度（magnitude: ${s.magnitude.toFixed(2)}）が高いです。`
+    }
+
+    return {
+      keyword_matches: keywordMatches,
+      sentiment_analysis: {
+        score: nlpResult.sentiment.score,
+        magnitude: nlpResult.sentiment.magnitude,
+        label: nlpResult.sentiment.label
+      },
+      urgency_indicators: urgencyIndicators,
+      confidence_factors: confidenceFactors,
+      reasoning
+    }
   }
 } 

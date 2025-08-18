@@ -680,8 +680,73 @@ function AlertDetailModal({
                     </div>
                   </div>
                   
-                  {/* 検知キーワード */}
-                  {alert?.matched_keywords && alert.matched_keywords.length > 0 && (
+                  {/* 検知詳細 */}
+                  {alert?.detection_details && (
+                    <div className="mt-4 pt-4 border-t">
+                      <div className="space-y-3">
+                        <span className="text-sm font-medium">検知詳細</span>
+                        
+                        {/* 検知理由 */}
+                        <div className="space-y-2">
+                          <span className="text-xs font-medium text-muted-foreground">検知理由</span>
+                          <p className="text-sm text-muted-foreground bg-muted p-3 rounded-lg">
+                            {alert.detection_details.reasoning}
+                          </p>
+                        </div>
+
+                        {/* キーワードマッチ */}
+                        {alert.detection_details.keyword_matches && alert.detection_details.keyword_matches.length > 0 && (
+                          <div className="space-y-2">
+                            <span className="text-xs font-medium text-muted-foreground">一致キーワード</span>
+                            <div className="flex flex-wrap gap-2">
+                              {alert.detection_details.keyword_matches.map((keyword: string, index: number) => (
+                                <Badge key={index} variant="outline" className="text-xs">
+                                  {keyword}
+                                </Badge>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* 信頼度要因 */}
+                        {alert.detection_details.confidence_factors && alert.detection_details.confidence_factors.length > 0 && (
+                          <div className="space-y-2">
+                            <span className="text-xs font-medium text-muted-foreground">信頼度要因</span>
+                            <div className="space-y-1">
+                              {alert.detection_details.confidence_factors.map((factor: string, index: number) => (
+                                <div key={index} className="flex items-center gap-2 text-sm">
+                                  <div className="w-2 h-2 bg-blue-500 rounded-full flex-shrink-0"></div>
+                                  <span className="text-muted-foreground">{factor}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* 感情分析 */}
+                        <div className="space-y-2">
+                          <span className="text-xs font-medium text-muted-foreground">感情分析</span>
+                          <div className="grid grid-cols-2 gap-4 text-sm">
+                            <div>
+                              <span className="text-muted-foreground">スコア: </span>
+                              <Badge variant="outline" className="text-xs">
+                                {alert.detection_details.sentiment_analysis?.score?.toFixed(2) || '0.00'}
+                              </Badge>
+                            </div>
+                            <div>
+                              <span className="text-muted-foreground">強度: </span>
+                              <Badge variant="outline" className="text-xs">
+                                {alert.detection_details.sentiment_analysis?.magnitude?.toFixed(2) || '0.00'}
+                              </Badge>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 検知キーワード（従来版） */}
+                  {alert?.matched_keywords && alert.matched_keywords.length > 0 && !alert.detection_details && (
                     <div className="mt-4 pt-4 border-t">
                       <div className="space-y-2">
                         <span className="text-sm font-medium">検知キーワード</span>
@@ -1172,7 +1237,7 @@ export default function AlertsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [pagination, setPagination] = useState({
     page: 1,
-    limit: 20,
+    limit: 50, // 初期値を50に変更
     offset: 0,
     total: 0,
     totalPages: 0,
@@ -1190,11 +1255,33 @@ export default function AlertsPage() {
 
   // セグメント選択状態
   const [selectedSegment, setSelectedSegment] = useState<string>('all')
+  const [segmentCounts, setSegmentCounts] = useState<{ [key: string]: number }>({})
 
   // セグメント選択時のハンドラー
   const handleSegmentSelect = (segment: string) => {
     setSelectedSegment(segment)
     setCurrentPage(1) // ページネーションをリセット
+  }
+
+  // セグメントIDと日本語名のマッピング
+  const segmentMapping: { [key: string]: string } = {
+    'complaint_urgent': 'クレーム・苦情系',
+    'complaint_general': '催促・未対応の不満',
+    'anxiety_negative': '不安・消極的傾向',
+    'positive_engagement': '積極的関与',
+    'tone_change_negative': 'トーン急変（ネガへ）',
+    'cancellation_termination': 'キャンセル・取引終了系',
+    'upsell_opportunity': 'アップセルチャンス',
+    'cold_rejection': '冷たい拒絶・塩対応',
+    'internal_crisis': '社内向け危機通報',
+    'unresponded_important_inquiry': '未返信重要問い合わせ',
+    'urgent_business_request': '緊急業務依頼'
+  }
+
+  // セグメント件数を取得する関数
+  const getSegmentCount = (segmentName: string) => {
+    const segmentId = Object.keys(segmentMapping).find(key => segmentMapping[key] === segmentName)
+    return segmentId ? (segmentCounts[segmentId] || 0) : 0
   }
 
   // APIエンドポイントをスレッド構造用に変更
@@ -1265,13 +1352,14 @@ export default function AlertsPage() {
 
   // データ取得処理
   const fetchAlerts = useCallback(async (page = 1, resetPage = false) => {
+    const startTime = performance.now()
     setLoading(true)
     setLoadingProgress(0)
     setError(null)
     try {
       const params = new URLSearchParams({
         page: resetPage ? '1' : page.toString(),
-        limit: '20' // 固定値を使用
+        limit: pagination.limit.toString() // 動的なlimit値を使用
       })
       
       if (filters.status) params.append('status', filters.status)
@@ -1279,7 +1367,8 @@ export default function AlertsPage() {
         params.append('search', activeSearchTerm.trim())
       }
       
-      const response = await fetch(`${apiEndpoint}?${params}`, {
+      // 統合APIを使用
+      const response = await fetch(`/api/unified-alerts?${params}`, {
         headers: {
           'Authorization': `Basic ${btoa('admin-user:your-secure-password')}`
         }
@@ -1292,7 +1381,7 @@ export default function AlertsPage() {
       const data = await response.json()
       
       if (data.success) {
-        // アラートデータの正規化
+        // アラートデータの正規化（検知結果付き）
         const normalizedAlerts = (data.alerts || []).map((alert: any, index: number) => {
           // 一意のIDを確実に生成
           const uniqueId = alert.id || alert.thread_id || `alert-${index}-${Date.now()}`
@@ -1318,7 +1407,17 @@ export default function AlertsPage() {
             message_count: alert.message_count || 1,
             // その他の必要なフィールド
             body: alert.body,
-            messages: alert.messages
+            messages: alert.messages,
+            // 検知結果を追加
+            detected_pattern: alert.detected_pattern,
+            detection_score: alert.detection_score,
+            risk_score: alert.risk_score,
+            urgency_level: alert.urgency_level,
+            business_impact: alert.business_impact,
+            matched_keywords: alert.matched_keywords || [],
+            recommended_actions: alert.recommended_actions || [],
+            nlp_sentiment_score: alert.nlp_sentiment_score,
+            nlp_sentiment_magnitude: alert.nlp_sentiment_magnitude
           }
         })
         
@@ -1328,13 +1427,33 @@ export default function AlertsPage() {
         if (data.pagination) {
           setPagination({
             page: data.pagination.page || page,
-            limit: 20, // 固定値を使用
+            limit: data.pagination.limit || pagination.limit, // APIから返されたlimit値を使用
             offset: data.pagination.offset || 0,
             total: data.pagination.total || 0,
-            totalPages: data.pagination.totalPages || Math.ceil((data.pagination.total || 0) / 20),
+            totalPages: data.pagination.totalPages || Math.ceil((data.pagination.total || 0) / (data.pagination.limit || pagination.limit)),
             hasNext: data.pagination.hasNext || false,
             hasPrev: data.pagination.hasPrev || false
           })
+        }
+        
+        // セグメント情報の更新
+        if (data.segment_info) {
+          setSegmentCounts(data.segment_info.segment_counts || {})
+        }
+        
+        const totalTime = performance.now() - startTime
+        
+        // パフォーマンス計測結果をログ出力
+        if (data.performance_metrics) {
+          console.log(`🚀 フロント側パフォーマンス計測結果:
+            - API処理時間: ${data.performance_metrics.total_time.toFixed(2)}ms
+            - データ取得時間: ${data.performance_metrics.data_fetch_time.toFixed(2)}ms
+            - NLP分析時間: ${data.performance_metrics.nlp_analysis_time.toFixed(2)}ms
+            - フィルタリング時間: ${data.performance_metrics.filtering_time.toFixed(2)}ms
+            - フロント総時間: ${totalTime.toFixed(2)}ms
+            - 処理件数: ${data.performance_metrics.records_processed}件`)
+        } else {
+          console.log(`🚀 フロント側総処理時間: ${totalTime.toFixed(2)}ms`)
         }
         
         setLoading(false)
@@ -1618,9 +1737,9 @@ export default function AlertsPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between mb-1">
                           <h3 className="font-medium text-sm truncate">全てのアラート</h3>
-                          <Badge variant="default" className="text-xs flex-shrink-0 ml-2">
-                            {pagination.total}件
-                          </Badge>
+                                      <Badge variant="default" className="text-xs flex-shrink-0 ml-2">
+              {segmentCounts.all || pagination.total}件
+            </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mb-2">検知対象・非対象を含む全アラート</p>
                         <div className="flex items-center gap-2">
@@ -1651,7 +1770,7 @@ export default function AlertsPage() {
                         <div className="flex items-center justify-between mb-1">
                           <h3 className="font-medium text-sm truncate">クレーム・苦情系</h3>
                           <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
-                            {alerts.filter(alert => alert.detected_pattern === 'クレーム・苦情系').length}件
+                            {getSegmentCount('クレーム・苦情系')}件
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mb-2">顧客からの強い不満や苦情の検出</p>
@@ -1681,7 +1800,7 @@ export default function AlertsPage() {
                         <div className="flex items-center justify-between mb-1">
                           <h3 className="font-medium text-sm truncate">催促・未対応の不満</h3>
                           <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
-                            {alerts.filter(alert => alert.detected_pattern === '催促・未対応の不満').length}件
+                            {getSegmentCount('催促・未対応の不満')}件
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mb-2">対応の遅れや催促への不満の検出</p>
@@ -1711,7 +1830,7 @@ export default function AlertsPage() {
                         <div className="flex items-center justify-between mb-1">
                           <h3 className="font-medium text-sm truncate">不安・消極的傾向</h3>
                           <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
-                            {alerts.filter(alert => alert.detected_pattern === '不安・消極的傾向').length}件
+                            {getSegmentCount('不安・消極的傾向')}件
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mb-2">顧客の不安感や消極的な態度の検出</p>
@@ -1741,7 +1860,7 @@ export default function AlertsPage() {
                         <div className="flex items-center justify-between mb-1">
                           <h3 className="font-medium text-sm truncate">積極的関与</h3>
                           <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
-                            {alerts.filter(alert => alert.detected_pattern === '積極的関与').length}件
+                            {getSegmentCount('積極的関与')}件
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mb-2">顧客の積極的な関与や興味の検出</p>
@@ -1771,7 +1890,7 @@ export default function AlertsPage() {
                         <div className="flex items-center justify-between mb-1">
                           <h3 className="font-medium text-sm truncate">トーン急変（ネガへ）</h3>
                           <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
-                            {alerts.filter(alert => alert.detected_pattern === 'トーン急変（ネガへ）').length}件
+                            {getSegmentCount('トーン急変（ネガへ）')}件
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mb-2">会話のトーンが急激にネガティブに変化</p>
@@ -1801,7 +1920,7 @@ export default function AlertsPage() {
                         <div className="flex items-center justify-between mb-1">
                           <h3 className="font-medium text-sm truncate">キャンセル・取引終了系</h3>
                           <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
-                            {alerts.filter(alert => alert.detected_pattern === 'キャンセル・取引終了系').length}件
+                            {getSegmentCount('キャンセル・取引終了系')}件
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mb-2">取引のキャンセルや終了の意向の検出</p>
@@ -1831,7 +1950,7 @@ export default function AlertsPage() {
                         <div className="flex items-center justify-between mb-1">
                           <h3 className="font-medium text-sm truncate">アップセルチャンス</h3>
                           <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
-                            {alerts.filter(alert => alert.detected_pattern === 'アップセルチャンス').length}件
+                            {getSegmentCount('アップセルチャンス')}件
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mb-2">追加サービスやアップグレードの機会</p>
@@ -1861,7 +1980,7 @@ export default function AlertsPage() {
                         <div className="flex items-center justify-between mb-1">
                           <h3 className="font-medium text-sm truncate">冷たい拒絶・塩対応</h3>
                           <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
-                            {alerts.filter(alert => alert.detected_pattern === '冷たい拒絶・塩対応').length}件
+                            {getSegmentCount('冷たい拒絶・塩対応')}件
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mb-2">顧客からの冷たい拒絶や塩対応の検出</p>
@@ -1891,7 +2010,7 @@ export default function AlertsPage() {
                         <div className="flex items-center justify-between mb-1">
                           <h3 className="font-medium text-sm truncate">社内向け危機通報</h3>
                           <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
-                            {alerts.filter(alert => alert.detected_pattern === '社内向け危機通報').length}件
+                            {getSegmentCount('社内向け危機通報')}件
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mb-2">社内での危機的な状況の通報</p>
@@ -1921,7 +2040,7 @@ export default function AlertsPage() {
                         <div className="flex items-center justify-between mb-1">
                           <h3 className="font-medium text-sm truncate">未返信重要問い合わせ</h3>
                           <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
-                            {alerts.filter(alert => alert.detected_pattern === '未返信重要問い合わせ').length}件
+                            {getSegmentCount('未返信重要問い合わせ')}件
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mb-2">顧客からの重要な問い合わせで未返信のもの</p>
@@ -1951,7 +2070,7 @@ export default function AlertsPage() {
                         <div className="flex items-center justify-between mb-1">
                           <h3 className="font-medium text-sm truncate">緊急業務依頼</h3>
                           <Badge variant="secondary" className="text-xs flex-shrink-0 ml-2">
-                            {alerts.filter(alert => alert.detected_pattern === '緊急業務依頼').length}件
+                            {getSegmentCount('緊急業務依頼')}件
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mb-2">緊急度の高い業務依頼や対応要求</p>
