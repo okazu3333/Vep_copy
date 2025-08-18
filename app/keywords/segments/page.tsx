@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
-import { AlertTriangle, Bot, Clock, Edit2, Send, Settings, Target, CheckCircle, XCircle } from "lucide-react"
+import { AlertTriangle, Bot, Clock, Edit2, Send, Settings, Target, CheckCircle, XCircle, AlertCircle } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 // AIエージェントのメッセージ型定義
@@ -49,179 +49,175 @@ interface PhraseRequest {
   createdAt: Date
 }
 
-// セグメント定義（CSVに完全準拠）
+// 検知パターンセグメント定義
 const segments = [
   {
-    id: "contract-negotiation",
-    name: "契約・商談",
-    description: "解約、競合、価格交渉、契約関連の監視",
+    id: "complaint-urgent",
+    name: "クレーム・苦情系",
+    description: "顧客からの強い不満や苦情の検出",
     icon: AlertTriangle,
     color: "bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-200",
     borderColor: "border-red-200 dark:border-red-800",
     scenarios: [
       {
-        name: "解約・キャンセル検討",
-        phrases: ["解約したい", "解約を検討", "キャンセルしたい", "契約を終了", "他社に移行", "解約の手続き"],
-        trigger: "解約やキャンセルの意向が示された場合",
+        name: "クレーム・苦情検出",
+        phrases: ["クレーム", "不具合", "トラブル", "おかしい", "問題", "故障", "エラー", "動かない", "困っている", "対応して"],
+        trigger: "顧客からの強い不満や苦情が示された場合",
         delay: 0,
         level: "high",
-        useCase: "解約・キャンセル検討",
-        isSalesRequest: false
-      },
-      {
-        name: "競合他社比較",
-        phrases: ["競合他社と比較", "他社の提案", "競合からの提案", "差別化について", "優位性を教えて"],
-        trigger: "競合他社との比較検討を要求された場合",
-        delay: 0,
-        level: "high",
-        useCase: "競合他社比較",
-        isSalesRequest: false
-      },
-      {
-        name: "価格交渉",
-        phrases: ["価格を下げて", "値引きは可能", "予算が厳しい", "コストを抑えたい", "料金の見直し"],
-        trigger: "価格交渉の要求があった場合",
-        delay: 0,
-        level: "high",
-        useCase: "価格交渉",
-        isSalesRequest: false
-      },
-      {
-        name: "価格交渉（営業リクエスト）",
-        phrases: ["価格交渉したい", "値引きの交渉", "予算内でお願い", "コスト削減", "料金の調整"],
-        trigger: "価格交渉の要求があった場合",
-        delay: 0,
-        level: "high",
-        useCase: "価格交渉",
-        isSalesRequest: true
-      },
-      {
-        name: "契約条件検討",
-        phrases: ["契約条件の見直し", "契約書の修正", "条項の変更", "条件の調整", "署名をお願い"],
-        trigger: "契約条件の見直し要求があった場合",
-        delay: 0,
-        level: "high",
-        useCase: "契約条件検討",
+        useCase: "クレーム・苦情系",
         isSalesRequest: false
       }
     ]
   },
   {
-    id: "sales-process",
-    name: "営業プロセス",
-    description: "見積もり、提案書、返信、納期、予算削減関連の監視",
+    id: "follow-up-dissatisfaction",
+    name: "催促・未対応の不満",
+    description: "対応の遅れや催促への不満の検出",
     icon: Clock,
-    color: "bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-200",
-    borderColor: "border-blue-200 dark:border-blue-800",
-    scenarios: [
-      {
-        name: "見積もり依頼対応",
-        phrases: ["見積もりをお願い", "見積書を送って", "お見積りください", "価格を教えて", "コストを確認したい"],
-        trigger: "見積もり依頼が来た場合",
-        delay: 1,
-        level: "medium",
-        useCase: "見積もり依頼対応",
-        isSalesRequest: false
-      },
-      {
-        name: "見積もり依頼対応（営業リクエスト）",
-        phrases: ["見積もりを依頼", "見積書の提出", "お見積りの依頼", "価格の確認", "コストの見積もり"],
-        trigger: "見積もり依頼が来た場合",
-        delay: 1,
-        level: "medium",
-        useCase: "見積もり依頼対応",
-        isSalesRequest: true
-      },
-      {
-        name: "提案書・デモ依頼対応",
-        phrases: ["提案書を送って", "デモをお願い", "プレゼンをして", "資料を共有", "説明をお願い"],
-        trigger: "提案書やデモの依頼が来た場合",
-        delay: 1,
-        level: "medium",
-        useCase: "提案書・デモ依頼対応",
-        isSalesRequest: false
-      },
-      {
-        name: "返信対応",
-        phrases: ["返信をお待ち", "回答をお願い", "ご連絡ください", "お返事を", "確認をお願い"],
-        trigger: "返信がない場合",
-        delay: 1,
-        level: "medium",
-        useCase: "返信対応",
-        isSalesRequest: false
-      },
-      {
-        name: "納期対応",
-        phrases: ["納期はいつ", "期限を教えて", "予定を確認", "間に合いますか", "遅延の可能性"],
-        trigger: "納期に関する問い合わせがあった場合",
-        delay: 1,
-        level: "medium",
-        useCase: "納期対応",
-        isSalesRequest: false
-      },
-      {
-        name: "予算削減・投資見送り対応",
-        phrases: ["予算を削減", "コストをカット", "投資を見送り", "凍結をお願い", "経費を削減"],
-        trigger: "予算削減や投資見送りの要求があった場合",
-        delay: 2,
-        level: "low",
-        useCase: "予算削減・凍結対応",
-        isSalesRequest: false
-      }
-    ]
-  },
-  {
-    id: "complaints",
-    name: "クレーム",
-    description: "担当変更、クレーム・不満関連の監視",
-    icon: Target,
     color: "bg-orange-100 text-orange-800 dark:bg-orange-900/20 dark:text-orange-200",
     borderColor: "border-orange-200 dark:border-orange-800",
     scenarios: [
       {
-        name: "担当変更要望",
-        phrases: ["担当を変更して", "別の人にお願い", "担当者の交代", "引き継ぎをお願い", "担当者が合わない"],
-        trigger: "担当変更の要望があった場合",
+        name: "催促・未対応不満検出",
+        phrases: ["まだですか", "いつまで", "対応して", "返事がない", "待っています", "遅い", "早く", "急いで"],
+        trigger: "対応の遅れや催促への不満が示された場合",
         delay: 0,
-        level: "high",
-        useCase: "担当変更要望",
-        isSalesRequest: false
-      },
-      {
-        name: "担当変更要望（営業リクエスト）",
-        phrases: ["担当変更の要望", "担当者の交代", "別の担当者", "引き継ぎの依頼", "担当者の変更"],
-        trigger: "担当変更の要望があった場合",
-        delay: 0,
-        level: "high",
-        useCase: "担当変更要望",
-        isSalesRequest: true
-      },
-      {
-        name: "クレーム・不満対応",
-        phrases: ["クレームがあります", "対応が悪い", "期待外れです", "改善をお願い", "説明と違う", "品質に問題"],
-        trigger: "クレームや不満の連絡があった場合",
-        delay: 0,
-        level: "high",
-        useCase: "クレーム・不満対応",
+        level: "medium",
+        useCase: "催促・未対応の不満",
         isSalesRequest: false
       }
     ]
   },
   {
-    id: "post-implementation",
-    name: "導入後効果",
-    description: "効果測定、ROI、活用状況、検証関連の監視",
-    icon: Settings,
+    id: "anxiety-passive-tendency",
+    name: "不安・消極的傾向",
+    description: "顧客の不安感や消極的な態度の検出",
+    icon: AlertCircle,
+    color: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-200",
+    borderColor: "border-yellow-200 dark:border-yellow-800",
+    scenarios: [
+      {
+        name: "不安・消極的傾向検出",
+        phrases: ["不安", "心配", "大丈夫でしょうか", "どうしよう", "迷っています", "自信がない", "よくわからない"],
+        trigger: "顧客の不安感や消極的な態度が示された場合",
+        delay: 1,
+        level: "low",
+        useCase: "不安・消極的傾向",
+        isSalesRequest: false
+      }
+    ]
+  },
+  {
+    id: "positive-engagement",
+    name: "積極的関与",
+    description: "顧客の積極的な関与や興味の検出",
+    icon: Target,
     color: "bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-200",
     borderColor: "border-green-200 dark:border-green-800",
     scenarios: [
       {
-        name: "効果・活用状況確認",
-        phrases: ["効果が出ない", "費用対効果が悪い", "ROIが低い", "期待外れです", "活用できていない", "成果が感じられない"],
-        trigger: "効果や活用状況に関する声があった場合",
-        delay: 2,
+        name: "積極的関与検出",
+        phrases: ["興味があります", "詳しく教えて", "検討したい", "良いですね", "やってみたい", "進めましょう"],
+        trigger: "顧客の積極的な関与や興味が示された場合",
+        delay: 0,
         level: "low",
-        useCase: "効果検証",
+        useCase: "積極的関与",
+        isSalesRequest: false
+      }
+    ]
+  },
+  {
+    id: "tone-change-negative",
+    name: "トーン急変（ネガへ）",
+    description: "会話のトーンが急激にネガティブに変化",
+    icon: AlertTriangle,
+    color: "bg-purple-100 text-purple-800 dark:bg-purple-900/20 dark:text-purple-200",
+    borderColor: "border-purple-200 dark:border-purple-800",
+    scenarios: [
+      {
+        name: "トーン急変検出",
+        phrases: ["急に", "突然", "一転", "変わった", "違う", "やっぱり", "思ったのと"],
+        trigger: "会話のトーンが急激にネガティブに変化した場合",
+        delay: 0,
+        level: "high",
+        useCase: "トーン急変（ネガへ）",
+        isSalesRequest: false
+      }
+    ]
+  },
+  {
+    id: "cancellation-termination",
+    name: "キャンセル・取引終了系",
+    description: "取引のキャンセルや終了の意向の検出",
+    icon: AlertTriangle,
+    color: "bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-200",
+    borderColor: "border-red-300 dark:border-red-800",
+    scenarios: [
+      {
+        name: "キャンセル・取引終了検出",
+        phrases: ["キャンセル", "中止", "終了", "やめます", "取り消し", "破棄", "解約", "契約解除"],
+        trigger: "取引のキャンセルや終了の意向が示された場合",
+        delay: 0,
+        level: "high",
+        useCase: "キャンセル・取引終了系",
+        isSalesRequest: false
+      }
+    ]
+  },
+  {
+    id: "upsell-opportunity",
+    name: "アップセルチャンス",
+    description: "追加サービスやアップグレードの機会",
+    icon: Target,
+    color: "bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-200",
+    borderColor: "border-blue-200 dark:border-blue-800",
+    scenarios: [
+      {
+        name: "アップセルチャンス検出",
+        phrases: ["もっと", "追加で", "他にも", "拡張", "アップグレード", "機能追加", "サービス追加"],
+        trigger: "追加サービスやアップグレードの機会が示された場合",
+        delay: 1,
+        level: "low",
+        useCase: "アップセルチャンス",
+        isSalesRequest: false
+      }
+    ]
+  },
+  {
+    id: "cold-rejection-polite",
+    name: "冷たい拒絶・塩対応",
+    description: "顧客からの冷たい拒絶や塩対応の検出",
+    icon: XCircle,
+    color: "bg-gray-100 text-gray-800 dark:bg-gray-900/20 dark:text-gray-200",
+    borderColor: "border-gray-300 dark:border-gray-700",
+    scenarios: [
+      {
+        name: "冷たい拒絶・塩対応検出",
+        phrases: ["結構です", "必要ありません", "興味ない", "検討しません", "やめておきます", "他を探します"],
+        trigger: "顧客からの冷たい拒絶や塩対応が示された場合",
+        delay: 1,
+        level: "medium",
+        useCase: "冷たい拒絶・塩対応",
+        isSalesRequest: false
+      }
+    ]
+  },
+  {
+    id: "internal-crisis-report",
+    name: "社内向け危機通報",
+    description: "社内での危機的な状況の通報",
+    icon: AlertCircle,
+    color: "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/20 dark:text-indigo-200",
+    borderColor: "border-indigo-200 dark:border-indigo-800",
+    scenarios: [
+      {
+        name: "社内向け危機通報検出",
+        phrases: ["緊急", "危機", "問題発生", "トラブル", "事故", "インシデント", "報告", "連絡"],
+        trigger: "社内での危機的な状況の通報があった場合",
+        delay: 0,
+        level: "high",
+        useCase: "社内向け危機通報",
         isSalesRequest: false
       }
     ]
@@ -773,12 +769,6 @@ export default function SegmentsPage() {
               score += 1
             }
           })
-        } else if (scenario.keywords) {
-          scenario.keywords.forEach(keyword => {
-            if (lowerText.includes(keyword.toLowerCase())) {
-              score += 1
-            }
-          })
         }
       })
       if (score > bestScore) {
@@ -1147,7 +1137,7 @@ export default function SegmentsPage() {
                   </CardTitle>
                   <CardDescription>監視対象のセグメントを選択してください（営業リクエストで作成されたテンプレートは緑色で表示）</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-3">
+                <CardContent className="space-y-3 overflow-y-auto max-h-[1078px]">
                   {segments.map((segment) => (
                     <div
                       key={segment.id}

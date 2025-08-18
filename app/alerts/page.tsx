@@ -35,6 +35,7 @@ import {
   Settings,
   Target,
   X,
+  XCircle,
   ChevronLeft,
   ChevronRight,
   Database,
@@ -1450,51 +1451,210 @@ export default function AlertsPage() {
   return (
     <div className="min-h-screen bg-background">
       <div className="container mx-auto py-4 px-4 sm:px-6">
-        <div className="mb-4">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold">アラート一覧</h1>
-              <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-                実際のメールデータから検出されたアラートを管理できます
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge variant="secondary" className="flex items-center gap-1">
-                <Database className="w-3 h-3" />
-                既存データ
-              </Badge>
-              <Badge variant="outline">
-                {pagination.total.toLocaleString()}件
-              </Badge>
-              {loading && (
-                <Badge variant="outline" className="animate-pulse">
-                  <Loader2 className="w-3 h-3 animate-spin mr-1" />
-                  読込中
-                </Badge>
-              )}
-            </div>
-          </div>
+        <div className="mb-6">
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">アラート分析ダッシュボード</h1>
+          <p className="text-gray-600 dark:text-gray-400 mt-2">
+            セグメント別アラート管理とパターン分析
+          </p>
         </div>
 
-        <Card className="h-[calc(100vh-160px)]">
-              <CardHeader className="pb-3">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-              <div>
-                <CardTitle className="text-base">アラート一覧</CardTitle>
-                <CardDescription className="text-xs">
-                  既存のアラートデータ
-                </CardDescription>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* 左カラム: セグメント一覧 */}
+            <div className="lg:col-span-1">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Target className="w-5 h-5" />
+                    検出パターンセグメント
+                  </CardTitle>
+                  <CardDescription>営業トラブルを検出するためのパターン分類</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 overflow-y-auto max-h-[1078px]">
+                  {/* クレーム・苦情系 */}
+                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-red-200 dark:border-red-800 hover:border-red-300">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-200">
+                        <AlertTriangle className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-medium text-sm">クレーム・苦情系</h3>
+                        <p className="text-xs text-muted-foreground mt-1">顧客からの強い不満や苦情の検出</p>
+                        <div className="flex items-center gap-2 mt-2">
+                          <Badge variant="destructive" className="text-xs">
+                            高リスク
+                          </Badge>
+                        </div>
+                      </div>
                     </div>
-              <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" className="w-full sm:w-auto">
-                  <Download className="h-3 w-3 mr-2" />
-                  エクスポート
-                </Button>
-              </div>
-                </div>
-              </CardHeader>
-          
-          <CardContent className="overflow-y-auto max-h-[calc(100vh-300px)]">
+                  </div>
+
+                  {/* 催促・未対応の不満 */}
+                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-orange-200 dark:border-orange-800 hover:border-orange-300">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-orange-100 text-orange-800 dark:bg-orange-900/20 dark:text-orange-200">
+                        <Clock className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-medium text-sm">催促・未対応の不満</h3>
+                        <p className="text-xs text-muted-foreground mt-1">対応の遅れや催促への不満の検出</p>
+                        <div className="flex items-center gap-2 mt-2">
+                          <Badge variant="secondary" className="text-xs">
+                            中リスク
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 不安・消極的傾向 */}
+                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-yellow-200 dark:border-yellow-800 hover:border-yellow-300">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-200">
+                        <AlertCircle className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-medium text-sm">不安・消極的傾向</h3>
+                        <p className="text-xs text-muted-foreground mt-1">顧客の不安感や消極的な態度の検出</p>
+                        <div className="flex items-center gap-2 mt-2">
+                          <Badge variant="outline" className="text-xs">
+                            低リスク
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 積極的関与 */}
+                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-green-200 dark:border-green-800 hover:border-green-300">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-200">
+                        <Target className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-medium text-sm">積極的関与</h3>
+                        <p className="text-xs text-muted-foreground mt-1">顧客の積極的な関与や興味の検出</p>
+                        <div className="flex items-center gap-2 mt-2">
+                          <Badge variant="default" className="text-xs">
+                            機会
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* トーン急変（ネガへ） */}
+                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-purple-200 dark:border-purple-800 hover:border-purple-300">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-purple-100 text-purple-800 dark:bg-purple-900/20 dark:text-purple-200">
+                        <AlertTriangle className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-medium text-sm">トーン急変（ネガへ）</h3>
+                        <p className="text-xs text-muted-foreground mt-1">会話のトーンが急激にネガティブに変化</p>
+                        <div className="flex items-center gap-2 mt-2">
+                          <Badge variant="destructive" className="text-xs">
+                            緊急
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* キャンセル・取引終了系 */}
+                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-red-300 dark:border-red-800 hover:border-red-400">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-200">
+                        <AlertTriangle className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-medium text-sm">キャンセル・取引終了系</h3>
+                        <p className="text-xs text-muted-foreground mt-1">取引のキャンセルや終了の意向の検出</p>
+                        <div className="flex items-center gap-2 mt-2">
+                          <Badge variant="destructive" className="text-xs">
+                            最高リスク
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* アップセルチャンス */}
+                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-blue-200 dark:border-blue-800 hover:border-blue-300">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-200">
+                        <Target className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-medium text-sm">アップセルチャンス</h3>
+                        <p className="text-xs text-muted-foreground mt-1">追加サービスやアップグレードの機会</p>
+                        <div className="flex items-center gap-2 mt-2">
+                          <Badge variant="default" className="text-xs">
+                            営業機会
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 冷たい拒絶・塩対応 */}
+                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-gray-300 dark:border-gray-700 hover:border-gray-400">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-gray-100 text-gray-800 dark:bg-gray-900/20 dark:text-gray-200">
+                        <XCircle className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-medium text-sm">冷たい拒絶・塩対応</h3>
+                        <p className="text-xs text-muted-foreground mt-1">顧客からの冷たい拒絶や塩対応の検出</p>
+                        <div className="flex items-center gap-2 mt-2">
+                          <Badge variant="secondary" className="text-xs">
+                            要注意
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 社内向け危機通報 */}
+                  <div className="p-4 border rounded-lg cursor-pointer transition-all hover:shadow-md border-indigo-200 dark:border-indigo-800 hover:border-indigo-300">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-indigo-100 text-indigo-800 dark:bg-indigo-900/20 dark:text-indigo-200">
+                        <AlertTriangle className="w-5 h-5" />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-medium text-sm">社内向け危機通報</h3>
+                        <p className="text-xs text-muted-foreground mt-1">社内での危機的な状況の通報</p>
+                        <div className="flex items-center gap-2 mt-2">
+                          <Badge variant="destructive" className="text-xs">
+                            内部危機
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* 右カラム: アラート一覧 */}
+            <div className="lg:col-span-2">
+              <Card>
+                <CardHeader className="pb-3">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                    <div>
+                      <CardTitle className="text-base">アラート一覧</CardTitle>
+                      <CardDescription className="text-xs">
+                        既存のアラートデータ
+                      </CardDescription>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button variant="outline" size="sm" className="w-full sm:w-auto">
+                        <Download className="h-3 w-3 mr-2" />
+                        エクスポート
+                      </Button>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="overflow-y-auto max-h-[1078px]">
             {/* エラー表示 */}
             {error && (
               <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-4" role="alert">
@@ -1781,6 +1941,8 @@ export default function AlertsPage() {
                 )}
               </CardContent>
             </Card>
+          </div>
+        </div>
       </div>
 
       {/* アラート詳細モーダル */}

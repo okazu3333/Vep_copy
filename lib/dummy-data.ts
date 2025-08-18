@@ -1,16 +1,16 @@
 // アラートデータ（新しいセグメント構造に基づく）
 export const alertsData = [
-  // 契約・商談セグメント
+  // クレーム・苦情系セグメント
   {
     id: "ALT-001",
     datetime: "2024-12-15 09:15:00",
-    keyword: "解約",
+    keyword: "クレーム",
     department: "営業",
     person: "田中太郎",
     level: "high",
     status: "pending",
-    category: "contract-negotiation",
-    description: "顧客から解約の意向が示された（解約・キャンセル検討）",
+    category: "complaint-urgent",
+    description: "顧客からの強い不満や苦情の検出",
     customerName: "佐藤様",
     customerCompany: "テックソリューションズ",
     customerEmail: "sato@techsolutions.co.jp",
@@ -18,13 +18,13 @@ export const alertsData = [
   {
     id: "ALT-002",
     datetime: "2024-12-15 10:30:00",
-    keyword: "競合",
+    keyword: "催促",
     department: "営業",
     person: "鈴木美咲",
-    level: "high",
+    level: "medium",
     status: "pending",
-    category: "contract-negotiation",
-    description: "競合他社からの提案について（競合他社比較）",
+    category: "follow-up-dissatisfaction",
+    description: "対応の遅れや催促への不満の検出",
     customerName: "山田様",
     customerCompany: "デジタルイノベーション",
     customerEmail: "yamada@digitalinnovation.co.jp",
@@ -32,13 +32,13 @@ export const alertsData = [
   {
     id: "ALT-003",
     datetime: "2024-12-15 11:45:00",
-    keyword: "値引き",
+    keyword: "不安",
     department: "営業",
     person: "高橋健一",
-    level: "high",
+    level: "low",
     status: "pending",
-    category: "contract-negotiation",
-    description: "価格交渉の要求（価格交渉）",
+    category: "anxiety-passive-tendency",
+    description: "顧客の不安感や消極的な態度の検出",
     customerName: "伊藤様",
     customerCompany: "クラウドシステムズ",
     customerEmail: "ito@cloudsystems.co.jp",
@@ -46,29 +46,29 @@ export const alertsData = [
   {
     id: "ALT-004",
     datetime: "2024-12-15 13:20:00",
-    keyword: "契約書",
+    keyword: "興味",
     department: "営業",
     person: "中村優子",
-    level: "high",
+    level: "low",
     status: "pending",
-    category: "contract-negotiation",
-    description: "契約条件の変更要求（契約条件検討）",
+    category: "positive-engagement",
+    description: "顧客の積極的な関与や興味の検出",
     customerName: "小林様",
     customerCompany: "AIテクノロジー",
     customerEmail: "kobayashi@aitechnology.co.jp",
   },
 
-  // 営業プロセスセグメント
+  // トーン急変・キャンセル・アップセルセグメント
   {
     id: "ALT-005",
     datetime: "2024-12-16 09:10:00",
-    keyword: "見積もり",
+    keyword: "トーン急変",
     department: "インサイドセールス",
     person: "大野美咲",
-    level: "medium",
+    level: "high",
     status: "pending",
-    category: "sales-process",
-    description: "見積もり依頼対応（見積もり依頼対応）",
+    category: "tone-change-negative",
+    description: "会話のトーンが急激にネガティブに変化",
     customerName: "竹内様",
     customerCompany: "ブロックチェーン技術",
     customerEmail: "takeuchi@blockchain.co.jp",
@@ -76,13 +76,13 @@ export const alertsData = [
   {
     id: "ALT-006",
     datetime: "2024-12-16 10:25:00",
-    keyword: "提案書",
+    keyword: "キャンセル",
     department: "インサイドセールス",
     person: "藤田剛",
-    level: "medium",
+    level: "high",
     status: "pending",
-    category: "sales-process",
-    description: "提案書・デモ依頼対応（提案書・デモ依頼対応）",
+    category: "cancellation-termination",
+    description: "取引のキャンセルや終了の意向の検出",
     customerName: "佐々木様",
     customerCompany: "機械学習ソリューション",
     customerEmail: "sasaki@mlsolutions.co.jp",
@@ -90,13 +90,13 @@ export const alertsData = [
   {
     id: "ALT-007",
     datetime: "2024-12-16 11:40:00",
-    keyword: "返信",
+    keyword: "アップセル",
     department: "インサイドセールス",
     person: "田中太郎",
-    level: "medium",
+    level: "low",
     status: "pending",
-    category: "sales-process",
-    description: "返信対応（返信対応）",
+    category: "upsell-opportunity",
+    description: "追加サービスやアップグレードの機会",
     customerName: "井上様",
     customerCompany: "VR・AR開発",
     customerEmail: "inoue@vrar.co.jp",
@@ -104,13 +104,13 @@ export const alertsData = [
   {
     id: "ALT-008",
     datetime: "2024-12-16 13:15:00",
-    keyword: "納期",
+    keyword: "拒絶",
     department: "インサイドセールス",
     person: "高橋健一",
     level: "medium",
     status: "pending",
-    category: "sales-process",
-    description: "納期対応（納期対応）",
+    category: "cold-rejection-polite",
+    description: "顧客からの冷たい拒絶や塩対応の検出",
     customerName: "中島様",
     customerCompany: "エッジコンピューティング",
     customerEmail: "nakajima@edgecomputing.co.jp",
@@ -118,13 +118,13 @@ export const alertsData = [
   {
     id: "ALT-009",
     datetime: "2024-12-16 14:30:00",
-    keyword: "予算削減",
+    keyword: "危機",
     department: "インサイドセールス",
     person: "鈴木美咲",
-    level: "low",
+    level: "high",
     status: "pending",
-    category: "sales-process",
-    description: "予算削減・投資見送り対応（予算削減・凍結対応）",
+    category: "internal-crisis-report",
+    description: "社内での危機的な状況の通報",
     customerName: "岡田様",
     customerCompany: "フィンテックソリューション",
     customerEmail: "okada@fintech.co.jp",
@@ -132,13 +132,13 @@ export const alertsData = [
   {
     id: "ALT-010",
     datetime: "2024-12-16 15:45:00",
-    keyword: "急ぐ",
+    keyword: "緊急",
     department: "インサイドセールス",
     person: "松本理恵",
-    level: "medium",
+    level: "high",
     status: "pending",
-    category: "sales-process",
-    description: "見積もり依頼対応（急いでいます。早めにご対応ください。）",
+    category: "internal-crisis-report",
+    description: "社内での危機的な状況の通報",
     customerName: "西村様",
     customerCompany: "量子コンピューティング",
     customerEmail: "nishimura@quantum.co.jp",
@@ -158,17 +158,17 @@ export const alertsData = [
     customerEmail: "kitamura@5gnetwork.co.jp",
   },
 
-  // クレームセグメント
+  // 追加検知セグメント
   {
     id: "ALT-012",
     datetime: "2024-12-17 10:35:00",
-    keyword: "担当変更",
+    keyword: "追加サービス",
     department: "カスタマーサクセス",
     person: "石井亮介",
-    level: "high",
+    level: "low",
     status: "pending",
-    category: "complaints",
-    description: "担当変更要望（担当変更要望）",
+    category: "upsell-opportunity",
+    description: "追加サービスやアップグレードの機会",
     customerName: "西様",
     customerCompany: "ロボティクス",
     customerEmail: "nishi@robotics.co.jp",
@@ -176,70 +176,65 @@ export const alertsData = [
   {
     id: "ALT-013",
     datetime: "2024-12-17 13:05:00",
-    keyword: "クレーム",
+    keyword: "機能追加",
     department: "カスタマーサクセス",
     person: "松本理恵",
-    level: "high",
+    level: "low",
     status: "pending",
-    category: "complaints",
-    description: "クレーム・不満対応（クレーム・不満対応）",
+    category: "upsell-opportunity",
+    description: "追加サービスやアップグレードの機会",
     customerName: "東様",
     customerCompany: "自動運転技術",
     customerEmail: "higashi@autonomous.co.jp",
   },
-
-  // 導入後効果セグメント
-  {
-    id: "ALT-014",
-    datetime: "2024-12-18 13:15:00",
-    keyword: "効果が出ない",
-    department: "カスタマーサクセス",
-    person: "高橋健一",
-    level: "low",
-    status: "pending",
-    category: "post-implementation",
-    description: "効果・活用状況確認（効果検証）",
-    customerName: "沖縄様",
-    customerCompany: "海洋技術開発",
-    customerEmail: "okinawa@marine.co.jp",
-  },
-  {
-    id: "ALT-015",
-    datetime: "2024-12-18 14:30:00",
-    keyword: "活用できていない",
-    department: "カスタマーサクセス",
-    person: "中村優子",
-    level: "low",
-    status: "pending",
-    category: "post-implementation",
-    description: "効果・活用状況確認（効果検証）",
-    customerName: "四国様",
-    customerCompany: "スマートシティ",
-    customerEmail: "shikoku@smartcity.co.jp",
-  },
 ]
 
-// キーワードカテゴリ（新しいセグメント構造に基づく）
+// キーワードカテゴリ（新しい検知パターンセグメント構造に基づく）
 export const keywordCategories = [
   {
-    id: "contract-negotiation",
-    name: "契約・商談",
-    keywords: ["解約", "キャンセル", "競合", "他社", "価格", "値引き", "契約", "契約書", "締結", "交渉"]
+    id: "complaint-urgent",
+    name: "クレーム・苦情系",
+    keywords: ["クレーム", "不具合", "トラブル", "おかしい", "問題", "故障", "エラー", "動かない", "困っている", "対応して"]
   },
   {
-    id: "sales-process",
-    name: "営業プロセス",
-    keywords: ["見積もり", "見積書", "提案書", "返信", "回答", "予算削減", "コストカット", "デモ", "説明"]
+    id: "follow-up-dissatisfaction",
+    name: "催促・未対応の不満",
+    keywords: ["まだですか", "いつまで", "対応して", "返事がない", "待っています", "遅い", "早く", "急いで"]
   },
   {
-    id: "complaints",
-    name: "クレーム",
-    keywords: ["クレーム", "不満", "担当変更", "交代", "改善要求", "期待外れ", "対応が悪い"]
+    id: "anxiety-passive-tendency",
+    name: "不安・消極的傾向",
+    keywords: ["不安", "心配", "大丈夫でしょうか", "どうしよう", "迷っています", "自信がない", "よくわからない"]
   },
   {
-    id: "post-implementation",
-    name: "導入後効果",
-    keywords: ["効果が出ない", "ROI", "活用できていない", "費用対効果", "成果", "期待外れ"]
+    id: "positive-engagement",
+    name: "積極的関与",
+    keywords: ["興味があります", "詳しく教えて", "検討したい", "良いですね", "やってみたい", "進めましょう"]
+  },
+  {
+    id: "tone-change-negative",
+    name: "トーン急変（ネガへ）",
+    keywords: ["急に", "突然", "一転", "変わった", "違う", "やっぱり", "思ったのと"]
+  },
+  {
+    id: "cancellation-termination",
+    name: "キャンセル・取引終了系",
+    keywords: ["キャンセル", "中止", "終了", "やめます", "取り消し", "破棄", "解約", "契約解除"]
+  },
+  {
+    id: "upsell-opportunity",
+    name: "アップセルチャンス",
+    keywords: ["もっと", "追加で", "他にも", "拡張", "アップグレード", "機能追加", "サービス追加"]
+  },
+  {
+    id: "cold-rejection-polite",
+    name: "冷たい拒絶・塩対応",
+    keywords: ["結構です", "必要ありません", "興味ない", "検討しません", "やめておきます", "他を探します"]
+  },
+  {
+    id: "internal-crisis-report",
+    name: "社内向け危機通報",
+    keywords: ["緊急", "危機", "問題発生", "トラブル", "事故", "インシデント", "報告", "連絡"]
   }
 ]
 
@@ -254,24 +249,40 @@ export const keywordTemplates = [
     keywords: ["競合", "他社", "比較", "提案", "優位性", "差別化"]
   },
   {
-    name: "価格交渉",
-    keywords: ["価格", "値引き", "割引", "コスト", "予算", "料金"]
+    name: "クレーム・苦情検出",
+    keywords: ["クレーム", "不具合", "トラブル", "おかしい", "問題", "故障", "エラー", "動かない", "困っている", "対応して"]
   },
   {
-    name: "契約関連",
-    keywords: ["契約", "契約書", "条項", "条件", "署名", "合意", "締結"]
+    name: "催促・未対応不満検出",
+    keywords: ["まだですか", "いつまで", "対応して", "返事がない", "待っています", "遅い", "早く", "急いで"]
   },
   {
-    name: "営業プロセス",
-    keywords: ["見積もり", "見積書", "提案書", "返信", "回答", "デモ", "説明"]
+    name: "不安・消極的傾向検出",
+    keywords: ["不安", "心配", "大丈夫でしょうか", "どうしよう", "迷っています", "自信がない", "よくわからない"]
   },
   {
-    name: "クレーム対応",
-    keywords: ["クレーム", "不満", "担当変更", "交代", "改善要求"]
+    name: "積極的関与検出",
+    keywords: ["興味があります", "詳しく教えて", "検討したい", "良いですね", "やってみたい", "進めましょう"]
   },
   {
-    name: "効果測定",
-    keywords: ["効果が出ない", "ROI", "活用できていない", "費用対効果", "成果"]
+    name: "トーン急変検出",
+    keywords: ["急に", "突然", "一転", "変わった", "違う", "やっぱり", "思ったのと"]
+  },
+  {
+    name: "キャンセル・取引終了検出",
+    keywords: ["キャンセル", "中止", "終了", "やめます", "取り消し", "破棄", "解約", "契約解除"]
+  },
+  {
+    name: "アップセルチャンス検出",
+    keywords: ["もっと", "追加で", "他にも", "拡張", "アップグレード", "機能追加", "サービス追加"]
+  },
+  {
+    name: "冷たい拒絶・塩対応検出",
+    keywords: ["結構です", "必要ありません", "興味ない", "検討しません", "やめておきます", "他を探します"]
+  },
+  {
+    name: "社内向け危機通報検出",
+    keywords: ["緊急", "危機", "問題発生", "トラブル", "事故", "インシデント", "報告", "連絡"]
   }
 ]
 

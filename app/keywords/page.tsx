@@ -20,26 +20,34 @@ import { Textarea } from "@/components/ui/textarea"
 import { Edit, Plus, CheckCircle, XCircle, Clock } from "lucide-react"
 import { useState } from "react"
 
-// セグメント定義
+// 検知パターンセグメント定義
 const segments = [
   {
-    id: "sales-process-delay",
-    name: "営業プロセス遅延",
-    description: "見積もりや提案書の作成が遅延している場合の監視",
-    color: "bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-200",
+    id: "complaint-urgent",
+    name: "クレーム・苦情系",
+    description: "顧客からの強い不満や苦情の検出",
+    color: "bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-200",
     scenarios: [
       {
-        name: "お見積り完了遅延",
-        keywords: ["見積もり", "見積書", "お見積り", "価格", "コスト", "予算"],
-        trigger: "見積もりが完了次第",
-        delay: 3,
+        name: "クレーム・苦情検出",
+        keywords: ["クレーム", "不具合", "トラブル", "おかしい", "問題", "故障", "エラー", "動かない", "困っている", "対応して"],
+        trigger: "顧客からの強い不満や苦情が示された場合",
+        delay: 0,
         level: "high"
-      },
+      }
+    ]
+  },
+  {
+    id: "follow-up-dissatisfaction",
+    name: "催促・未対応の不満",
+    description: "対応の遅れや催促への不満の検出",
+    color: "bg-orange-100 text-orange-800 dark:bg-orange-900/20 dark:text-orange-200",
+    scenarios: [
       {
-        name: "提案書作成遅延",
-        keywords: ["提案書", "提案", "資料", "プレゼン", "デモ"],
-        trigger: "提案書が完了次第",
-        delay: 5,
+        name: "催促・未対応不満検出",
+        keywords: ["まだですか", "いつまで", "対応して", "返事がない", "待っています", "遅い", "早く", "急いで"],
+        trigger: "対応の遅れや催促への不満が示された場合",
+        delay: 0,
         level: "medium"
       }
     ]
